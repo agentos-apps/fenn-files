@@ -238,7 +238,10 @@ extension _HomePageFolderViews on _SharedHomePageState {
                       builder: (context, candidateData, rejectedData) {
                         final dragHover = candidateData.isNotEmpty;
                         return Listener(
-                          onPointerDown: (_) {
+                          onPointerDown: (event) {
+                            if ((event.buttons & 1) == 0) {
+                              return;
+                            }
                             _keyboardFocusNode.requestFocus();
                             _handleEntryTap(entry, sortedEntries);
                           },
@@ -452,7 +455,10 @@ extension _HomePageFolderViews on _SharedHomePageState {
                   final entry = entries[index];
                   final selected = _selectedEntryPaths.contains(entry.path);
                   return Listener(
-                    onPointerDown: (_) {
+                    onPointerDown: (event) {
+                      if ((event.buttons & 1) == 0) {
+                        return;
+                      }
                       _keyboardFocusNode.requestFocus();
                       _handleEntryTap(entry, entries);
                     },
