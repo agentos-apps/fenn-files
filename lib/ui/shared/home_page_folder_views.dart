@@ -369,111 +369,304 @@ extension _HomePageFolderViews on _SharedHomePageState {
     return LayoutBuilder(
       builder: (context, constraints) {
         _gridViewportWidth = constraints.maxWidth;
-        return GridView.builder(
-          controller: _gridScrollController,
-          padding: const EdgeInsets.all(12),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 5,
-            childAspectRatio: 1.35,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-          ),
-          itemCount: entries.length,
-          itemBuilder: (context, index) {
-            final entry = entries[index];
-            final selected = _selectedEntryPaths.contains(entry.path);
-            return Listener(
-              onPointerDown: (_) {
-                _keyboardFocusNode.requestFocus();
-                _handleEntryTap(entry, entries);
-              },
-              child: GestureDetector(
-                onDoubleTap: () {
-                  if (_renamingEntryPath != null) {
-                    return;
-                  }
-                  if (entry.isDirectory) {
-                    widget.state.openFolderInCurrentTab(entry.path);
-                  } else {
-                    _openEntry(entry.path);
-                  }
+        return Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (event) {
+            if ((event.buttons & 1) == 0) {
+              return;
+            }
+            _keyboardFocusNode.requestFocus();
+            final hitIndex = _gridIndexAtLocalPosition(
+              localPosition: event.localPosition,
+              viewportSize: constraints.biggest,
+              itemCount: entries.length,
+            );
+            if (hitIndex != null) {
+              return;
+            }
+            _gridSelectionStartLocal = event.localPosition;
+            _gridSelectionRectLocal = Rect.fromPoints(
+              event.localPosition,
+              event.localPosition,
+            );
+            _gridSelectionBase = Set<String>.from(_selectedEntryPaths);
+            _gridSelectionWithModifier = _isMultiSelectModifierPressed();
+            if (!_gridSelectionWithModifier) {
+              _clearSelection();
+            }
+            _update(() {});
+          },
+          onPointerMove: (event) {
+            final start = _gridSelectionStartLocal;
+            if (start == null) {
+              return;
+            }
+            final nextRect = Rect.fromPoints(start, event.localPosition);
+            final selectedPaths = _pathsInGridSelectionRect(
+              localRect: nextRect,
+              viewportSize: constraints.biggest,
+              entries: entries,
+            );
+            final base = _gridSelectionBase ?? const <String>{};
+            final nextSelection = <String>{
+              if (_gridSelectionWithModifier) ...base,
+              if (!_gridSelectionWithModifier) ...selectedPaths,
+            };
+            if (_gridSelectionWithModifier) {
+              for (final path in selectedPaths) {
+                if (base.contains(path)) {
+                  nextSelection.remove(path);
+                } else {
+                  nextSelection.add(path);
+                }
+              }
+            }
+            _update(() {
+              _gridSelectionRectLocal = nextRect;
+              _selectedEntryPaths
+                ..clear()
+                ..addAll(nextSelection);
+              _selectionAnchorPath = _selectedEntryPaths.isEmpty
+                  ? null
+                  : _selectedEntryPaths.first;
+              _previewTargetPath = _selectedEntryPaths.length == 1
+                  ? _selectedEntryPaths.first
+                  : null;
+            });
+          },
+          onPointerUp: (_) => _endGridSelectionDrag(),
+          onPointerCancel: (_) => _endGridSelectionDrag(),
+          child: Stack(
+            children: [
+              GridView.builder(
+                controller: _gridScrollController,
+                padding: EdgeInsets.all(_gridPadding),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: _gridCrossAxisCount,
+                  childAspectRatio: _gridChildAspectRatio,
+                  mainAxisSpacing: _gridMainAxisSpacing,
+                  crossAxisSpacing: _gridCrossAxisSpacing,
+                ),
+                itemCount: entries.length,
+                itemBuilder: (context, index) {
+                  final entry = entries[index];
+                  final selected = _selectedEntryPaths.contains(entry.path);
+                  return Listener(
+                    onPointerDown: (_) {
+                      _keyboardFocusNode.requestFocus();
+                      _handleEntryTap(entry, entries);
+                    },
+                    child: GestureDetector(
+                      onDoubleTap: () {
+                        if (_renamingEntryPath != null) {
+                          return;
+                        }
+                        if (entry.isDirectory) {
+                          widget.state.openFolderInCurrentTab(entry.path);
+                        } else {
+                          _openEntry(entry.path);
+                        }
+                      },
+                      onSecondaryTapDown: (details) {
+                        _ensureSelectionForContext(entry);
+                        _showEntryContextMenu(details, entry);
+                      },
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? colors.hover.withAlpha(18)
+                              : colors.panel,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: selected
+                                ? colors.accent.withAlpha(180)
+                                : colors.divider,
+                          ),
+                        ),
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                NativeFileIcon(
+                                  entry: entry,
+                                  size: _gridEntryIconSize,
+                                  fallbackColor: entry.isDirectory
+                                      ? colors.accent
+                                      : colors.subtleText,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Align(
+                                    alignment: Alignment.topRight,
+                                    child: Text(
+                                      entry.isDirectory
+                                          ? widget.text.folder
+                                          : _formatSize(entry.size),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: colors.subtleText,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Expanded(
+                              child: _renamingEntryPath == entry.path
+                                  ? _buildInlineRenameField(
+                                      style: TextStyle(
+                                        color: colors.fileNameText,
+                                        fontWeight: FontWeight.w400,
+                                        fontSize: 14,
+                                      ),
+                                    )
+                                  : _EllipsisTooltipText(
+                                      entry.name,
+                                      style: TextStyle(
+                                        color: colors.fileNameText,
+                                        fontWeight: FontWeight.w400,
+                                        fontSize: 14,
+                                      ),
+                                      maxLines: 2,
+                                    ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
                 },
-                onSecondaryTapDown: (details) {
-                  _ensureSelectionForContext(entry);
-                  _showEntryContextMenu(details, entry);
-                },
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: selected ? colors.hover.withAlpha(18) : colors.panel,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: selected
-                          ? colors.accent.withAlpha(180)
-                          : colors.divider,
+              ),
+              if (_gridSelectionRectLocal != null)
+                Positioned.fromRect(
+                  rect: _normalizedRect(_gridSelectionRectLocal!),
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.accent.withAlpha(28),
+                        border: Border.all(
+                          color: colors.accent.withAlpha(180),
+                          width: 1.2,
+                        ),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
                     ),
                   ),
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          NativeFileIcon(
-                            entry: entry,
-                            size: _gridEntryIconSize,
-                            fallbackColor: entry.isDirectory
-                                ? colors.accent
-                                : colors.subtleText,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Align(
-                              alignment: Alignment.topRight,
-                              child: Text(
-                                entry.isDirectory
-                                    ? widget.text.folder
-                                    : _formatSize(entry.size),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.right,
-                                style: TextStyle(
-                                  color: colors.subtleText,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Expanded(
-                        child: _renamingEntryPath == entry.path
-                            ? _buildInlineRenameField(
-                                style: TextStyle(
-                                  color: colors.fileNameText,
-                                  fontWeight: FontWeight.w400,
-                                  fontSize: 14,
-                                ),
-                              )
-                            : _EllipsisTooltipText(
-                                entry.name,
-                                style: TextStyle(
-                                  color: colors.fileNameText,
-                                  fontWeight: FontWeight.w400,
-                                  fontSize: 14,
-                                ),
-                                maxLines: 2,
-                              ),
-                      ),
-                    ],
-                  ),
                 ),
-              ),
-            );
-          },
+            ],
+          ),
         );
       },
     );
+  }
+
+  int? _gridIndexAtLocalPosition({
+    required Offset localPosition,
+    required Size viewportSize,
+    required int itemCount,
+  }) {
+    final contentWidth =
+        viewportSize.width -
+        _gridPadding * 2 -
+        _gridCrossAxisSpacing * (_gridCrossAxisCount - 1);
+    if (contentWidth <= 0) {
+      return null;
+    }
+    final tileWidth = contentWidth / _gridCrossAxisCount;
+    final tileHeight = tileWidth / _gridChildAspectRatio;
+    final strideX = tileWidth + _gridCrossAxisSpacing;
+    final strideY = tileHeight + _gridMainAxisSpacing;
+
+    final x = localPosition.dx - _gridPadding;
+    final y =
+        localPosition.dy +
+        (_gridScrollController.hasClients ? _gridScrollController.offset : 0) -
+        _gridPadding;
+    if (x < 0 || y < 0) {
+      return null;
+    }
+
+    final column = (x / strideX).floor();
+    final row = (y / strideY).floor();
+    if (column < 0 || column >= _gridCrossAxisCount || row < 0) {
+      return null;
+    }
+
+    final withinX = x - column * strideX;
+    final withinY = y - row * strideY;
+    if (withinX > tileWidth || withinY > tileHeight) {
+      return null;
+    }
+
+    final index = row * _gridCrossAxisCount + column;
+    if (index < 0 || index >= itemCount) {
+      return null;
+    }
+    return index;
+  }
+
+  Set<String> _pathsInGridSelectionRect({
+    required Rect localRect,
+    required Size viewportSize,
+    required List<FsEntry> entries,
+  }) {
+    final rect = _normalizedRect(localRect);
+    final contentWidth =
+        viewportSize.width -
+        _gridPadding * 2 -
+        _gridCrossAxisSpacing * (_gridCrossAxisCount - 1);
+    if (contentWidth <= 0) {
+      return const <String>{};
+    }
+    final tileWidth = contentWidth / _gridCrossAxisCount;
+    final tileHeight = tileWidth / _gridChildAspectRatio;
+    final strideX = tileWidth + _gridCrossAxisSpacing;
+    final strideY = tileHeight + _gridMainAxisSpacing;
+    final scrollOffset = _gridScrollController.hasClients
+        ? _gridScrollController.offset
+        : 0.0;
+
+    final result = <String>{};
+    for (var index = 0; index < entries.length; index += 1) {
+      final row = index ~/ _gridCrossAxisCount;
+      final column = index % _gridCrossAxisCount;
+      final tileRect = Rect.fromLTWH(
+        _gridPadding + column * strideX,
+        _gridPadding + row * strideY - scrollOffset,
+        tileWidth,
+        tileHeight,
+      );
+      if (tileRect.overlaps(rect)) {
+        result.add(entries[index].path);
+      }
+    }
+    return result;
+  }
+
+  Rect _normalizedRect(Rect rect) {
+    final left = rect.left <= rect.right ? rect.left : rect.right;
+    final right = rect.left <= rect.right ? rect.right : rect.left;
+    final top = rect.top <= rect.bottom ? rect.top : rect.bottom;
+    final bottom = rect.top <= rect.bottom ? rect.bottom : rect.top;
+    return Rect.fromLTRB(left, top, right, bottom);
+  }
+
+  void _endGridSelectionDrag() {
+    if (_gridSelectionStartLocal == null && _gridSelectionRectLocal == null) {
+      return;
+    }
+    _update(() {
+      _gridSelectionStartLocal = null;
+      _gridSelectionRectLocal = null;
+      _gridSelectionBase = null;
+      _gridSelectionWithModifier = false;
+    });
   }
 }

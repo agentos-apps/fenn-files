@@ -82,6 +82,11 @@ class _SharedHomePageState extends State<SharedHomePage> {
   final double _tabActionButtonWidth = 30;
   final double _listEntryIconSize = 24;
   final double _gridEntryIconSize = 44;
+  final double _gridPadding = 12;
+  final int _gridCrossAxisCount = 5;
+  final double _gridMainAxisSpacing = 10;
+  final double _gridCrossAxisSpacing = 10;
+  final double _gridChildAspectRatio = 1.35;
   final List<double> _listMinColumnWidths = const <double>[180, 140, 140, 90];
 
   final TextEditingController _addressController = TextEditingController();
@@ -138,6 +143,10 @@ class _SharedHomePageState extends State<SharedHomePage> {
   bool? _sortedEntriesSortAscending;
   List<double> _listColumnRatios = <double>[0.42, 0.22, 0.22, 0.14];
   double _gridViewportWidth = 0;
+  Offset? _gridSelectionStartLocal;
+  Rect? _gridSelectionRectLocal;
+  Set<String>? _gridSelectionBase;
+  bool _gridSelectionWithModifier = false;
 
   Color _rowBackgroundColor(BlueBizColors colors, String path) {
     if (_selectedEntryPaths.contains(path)) {
@@ -244,6 +253,21 @@ class _SharedHomePageState extends State<SharedHomePage> {
       return null;
     }
     return _selectedEntryPaths.first;
+  }
+
+  void _clearSelection() {
+    if (_selectedEntryPaths.isEmpty &&
+        _selectionAnchorPath == null &&
+        _previewTargetPath == null) {
+      return;
+    }
+    setState(() {
+      _selectedEntryPaths.clear();
+      _selectionAnchorPath = null;
+      _previewTargetPath = null;
+      _renamingEntryPath = null;
+      _renameController.clear();
+    });
   }
 
   List<String> _dragSelectionForEntry(FsEntry entry) {
