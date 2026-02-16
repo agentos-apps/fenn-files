@@ -1,0 +1,1142 @@
+part of 'home_page.dart';
+
+extension _HomePageActions on _SharedHomePageState {
+  static const double _openWithSubmenuGap = 2;
+  static const Duration _openWithCloseDelay = Duration(milliseconds: 140);
+
+  void _cancelOpenWithSubmenuClose() {
+    _openWithSubmenuCloseTimer?.cancel();
+    _openWithSubmenuCloseTimer = null;
+  }
+
+  void _activateOpenWithItemExitSuppression() {
+    _suppressOpenWithItemExit = true;
+    _openWithSuppressItemExitTimer?.cancel();
+    _openWithSuppressItemExitTimer = Timer(
+      const Duration(milliseconds: 220),
+      () => _suppressOpenWithItemExit = false,
+    );
+  }
+
+  void _scheduleOpenWithSubmenuClose() {
+    _cancelOpenWithSubmenuClose();
+    _openWithSubmenuCloseTimer = Timer(_openWithCloseDelay, () {
+      if (!_isOpenWithSubmenuOpen ||
+          _isPointerInOpenWithItem ||
+          _isPointerInOpenWithSubmenu) {
+        return;
+      }
+      _removeOpenWithSubmenu(closePrimary: false);
+    });
+  }
+
+  void _removeOpenWithSubmenu({required bool closePrimary}) {
+    _openWithSubmenuEntry?.remove();
+    _openWithSubmenuEntry = null;
+    _isOpenWithSubmenuOpen = false;
+    _isPointerInOpenWithSubmenu = false;
+    _cancelOpenWithSubmenuClose();
+    if (closePrimary && _entryContextMenuOpening && mounted) {
+      Navigator.of(context).pop('_dismissPrimaryAfterSubmenuOutsideTap');
+    }
+  }
+
+  TextStyle _submenuTextStyle() {
+    return TextStyle(
+      color: _colors(context).normalText,
+      fontSize: 12,
+      fontWeight: FontWeight.w400,
+      height: 1.1,
+    );
+  }
+
+  String _openWithMenuLabel(OpenWithApp app, Map<String, int> nameCounts) {
+    final duplicated = (nameCounts[app.name] ?? 0) > 1;
+    final hasVersion = app.version != null && app.version!.isNotEmpty;
+    return duplicated && hasVersion ? '${app.name} ${app.version}' : app.name;
+  }
+
+  double _openWithMenuWidth(List<String> labels, TextStyle style) {
+    final textDirection = Directionality.of(context);
+    var maxTextWidth = 0.0;
+    for (final label in labels) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: style),
+        maxLines: 1,
+        textDirection: textDirection,
+      )..layout();
+      if (painter.width > maxTextWidth) {
+        maxTextWidth = painter.width;
+      }
+    }
+    return (maxTextWidth + 24).clamp(140, 360).toDouble();
+  }
+
+  PopupMenuItem<String> _buildOpenWithMenuItem({
+    required String path,
+    required String label,
+  }) {
+    Future<void> openSubmenu(Offset origin, double width) async {
+      if (_isOpenWithSubmenuOpen) {
+        return;
+      }
+      _activateOpenWithItemExitSuppression();
+      await _showOpenWithSubmenu(
+        globalPosition: Offset(
+          origin.dx + width + _openWithSubmenuGap,
+          origin.dy,
+        ),
+        path: path,
+      );
+    }
+
+    return PopupMenuItem<String>(
+      enabled: false,
+      value: '_openWithDisabled',
+      height: _menuItemHeight,
+      child: Builder(
+        builder: (itemContext) {
+          return MouseRegion(
+            onEnter: (_) {
+              if (!Platform.isMacOS) {
+                return;
+              }
+              final box = itemContext.findRenderObject() as RenderBox?;
+              if (box == null) {
+                return;
+              }
+              _isPointerInOpenWithItem = true;
+              _cancelOpenWithSubmenuClose();
+              unawaited(
+                openSubmenu(box.localToGlobal(Offset.zero), box.size.width),
+              );
+            },
+            onExit: (_) {
+              _isPointerInOpenWithItem = false;
+              if (_suppressOpenWithItemExit) {
+                _scheduleOpenWithSubmenuClose();
+                return;
+              }
+              _scheduleOpenWithSubmenuClose();
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                final box = itemContext.findRenderObject() as RenderBox?;
+                if (box == null) {
+                  return;
+                }
+                _isPointerInOpenWithItem = true;
+                _cancelOpenWithSubmenuClose();
+                unawaited(
+                  openSubmenu(box.localToGlobal(Offset.zero), box.size.width),
+                );
+              },
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: _colors(context).normalText,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w400,
+                        height: 1.1,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    CupertinoIcons.chevron_right,
+                    size: 11,
+                    color: _colors(context).subtleText,
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _openEntry(String path) async {
+    final ok = await FileOpenService.open(path);
+    if (!ok) {
+      _showSnack(widget.text.openFailed);
+    }
+  }
+
+  FsEntry? _findEntryByPath(String path) {
+    for (final entry in widget.state.activeEntries) {
+      if (entry.path == path) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  FsEntry? _singleSelectedEntry(List<FsEntry> entries) {
+    final selectedPath = _singleSelectedPath();
+    if (selectedPath == null) {
+      return null;
+    }
+    for (final entry in entries) {
+      if (entry.path == selectedPath) {
+        return entry;
+      }
+    }
+    return _findEntryByPath(selectedPath);
+  }
+
+  Future<void> _openEntryWith(String path) async {
+    String? appPath;
+    if (Platform.isMacOS) {
+      final apps = await FileOpenService.listOpenWithApps(path);
+      if (apps.isEmpty) {
+        _showSnack(widget.text.noCompatibleApps);
+        return;
+      }
+      if (!mounted) {
+        return;
+      }
+      appPath = await showDialog<String>(
+        context: context,
+        builder: (context) {
+          return AlertDialog(
+            title: Text(widget.text.chooseApplication),
+            content: SizedBox(
+              width: 420,
+              height: 320,
+              child: ListView.separated(
+                itemCount: apps.length,
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (context, index) {
+                  final app = apps[index];
+                  return ListTile(
+                    dense: true,
+                    title: Text(
+                      app.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      app.path,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onTap: () => Navigator.of(context).pop(app.path),
+                  );
+                },
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(widget.text.cancel),
+              ),
+            ],
+          );
+        },
+      );
+    } else {
+      appPath = await FileOpenService.askAppPath(
+        context,
+        title: widget.text.chooseApplication,
+        hint: widget.text.appPathHint,
+        confirm: widget.text.confirm,
+        cancel: widget.text.cancel,
+      );
+    }
+
+    if (appPath == null || appPath.isEmpty) {
+      return;
+    }
+
+    final ok = await FileOpenService.openWith(path: path, appPath: appPath);
+    if (!ok) {
+      _showSnack(widget.text.openWithFailed);
+    }
+  }
+
+  Future<void> _showOpenWithSubmenu({
+    required Offset globalPosition,
+    required String path,
+  }) async {
+    if (Platform.isMacOS) {
+      final apps = await FileOpenService.listOpenWithApps(path);
+      if (apps.isEmpty) {
+        _showSnack(widget.text.noCompatibleApps);
+        return;
+      }
+      if (!mounted) {
+        return;
+      }
+
+      final nameCounts = <String, int>{};
+      for (final app in apps) {
+        nameCounts[app.name] = (nameCounts[app.name] ?? 0) + 1;
+      }
+      OpenWithApp? defaultApp;
+      for (final app in apps) {
+        if (app.isDefault) {
+          defaultApp = app;
+          break;
+        }
+      }
+      final otherApps = apps
+          .where((app) => defaultApp == null || app.path != defaultApp.path)
+          .toList();
+      final orderedApps = <OpenWithApp>[...otherApps];
+      if (defaultApp != null) {
+        orderedApps.insert(0, defaultApp);
+      }
+      final submenuStyle = _submenuTextStyle();
+      final submenuWidth = _openWithMenuWidth(
+        orderedApps.map((app) => _openWithMenuLabel(app, nameCounts)).toList(),
+        submenuStyle,
+      );
+
+      _isOpenWithSubmenuOpen = true;
+      _isPointerInOpenWithSubmenu = false;
+      _cancelOpenWithSubmenuClose();
+      _openWithSubmenuEntry?.remove();
+      final overlay = Overlay.of(context, rootOverlay: true);
+      final popupTheme = PopupMenuTheme.of(context);
+      final menuColor = popupTheme.color ?? _colors(context).panel;
+      final menuShape =
+          popupTheme.shape ??
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
+
+      _openWithSubmenuEntry = OverlayEntry(
+        builder: (overlayContext) {
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: (_) {
+                    _removeOpenWithSubmenu(closePrimary: true);
+                  },
+                ),
+              ),
+              Positioned(
+                left: globalPosition.dx,
+                top: globalPosition.dy,
+                child: MouseRegion(
+                  onEnter: (_) {
+                    _isPointerInOpenWithSubmenu = true;
+                    _cancelOpenWithSubmenuClose();
+                  },
+                  onExit: (_) {
+                    _isPointerInOpenWithSubmenu = false;
+                    _scheduleOpenWithSubmenuClose();
+                  },
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      constraints: BoxConstraints(
+                        minWidth: submenuWidth,
+                        maxWidth: submenuWidth,
+                        maxHeight: 360,
+                      ),
+                      decoration: ShapeDecoration(
+                        color: menuColor,
+                        shape: menuShape,
+                        shadows: const [
+                          BoxShadow(
+                            blurRadius: 18,
+                            offset: Offset(0, 8),
+                            color: Color(0x33000000),
+                          ),
+                        ],
+                      ),
+                      child: ListView(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        shrinkWrap: true,
+                        children: [
+                          if (defaultApp case final app?)
+                            _buildOpenWithAppItem(
+                              app: app,
+                              path: path,
+                              label: _openWithMenuLabel(app, nameCounts),
+                              style: submenuStyle,
+                            ),
+                          if (defaultApp != null && otherApps.isNotEmpty)
+                            Divider(height: 1, color: _colors(context).divider),
+                          for (final app in otherApps)
+                            _buildOpenWithAppItem(
+                              app: app,
+                              path: path,
+                              label: _openWithMenuLabel(app, nameCounts),
+                              style: submenuStyle,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+      overlay.insert(_openWithSubmenuEntry!);
+      return;
+    }
+
+    await _openEntryWith(path);
+  }
+
+  Widget _buildOpenWithAppItem({
+    required OpenWithApp app,
+    required String path,
+    required String label,
+    required TextStyle style,
+  }) {
+    final colors = _colors(context);
+    final hasVersion = app.version != null && app.version!.isNotEmpty;
+    final text = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+    return _HoverMenuItem(
+      height: _menuItemHeight,
+      hoverColor: colors.hover.withAlpha(26),
+      onTap: () async {
+        _removeOpenWithSubmenu(closePrimary: true);
+        final ok = await FileOpenService.openWith(
+          path: path,
+          appPath: app.path,
+        );
+        if (!ok) {
+          _showSnack(widget.text.openWithFailed);
+        }
+      },
+      child: hasVersion
+          ? text
+          : Tooltip(
+              message: app.path,
+              waitDuration: const Duration(milliseconds: 250),
+              child: text,
+            ),
+    );
+  }
+
+  PopupMenuItem<String> _menuItem(
+    String value,
+    String label, {
+    String? shortcut,
+    Widget? trailing,
+    bool enabled = true,
+  }) {
+    final trailingWidget = trailing ?? const SizedBox.shrink();
+    final colors = _colors(context);
+    return PopupMenuItem<String>(
+      value: value,
+      enabled: enabled,
+      height: _menuItemHeight,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: enabled ? colors.normalText : colors.subtleText,
+                fontSize: 12,
+                fontWeight: FontWeight.w400,
+                height: 1.1,
+              ),
+            ),
+          ),
+          if (shortcut != null) ...[
+            const SizedBox(width: 12),
+            Text(
+              shortcut,
+              style: TextStyle(
+                color: colors.subtleText,
+                fontSize: 11,
+                fontWeight: FontWeight.w400,
+                height: 1.1,
+              ),
+            ),
+          ],
+          if (trailing != null) const SizedBox(width: 8),
+          trailingWidget,
+        ],
+      ),
+    );
+  }
+
+  Future<void> _navigateByAddress() async {
+    final ok = await widget.state.openFolderInCurrentTab(
+      _addressController.text.trim(),
+    );
+    if (!ok) {
+      _showSnack(widget.text.invalidPath);
+    }
+  }
+
+  Future<void> _openFolderInNewTab(String path) async {
+    final ok = await widget.state.openFolderInNewTab(path);
+    if (!ok) {
+      _showSnack(widget.text.invalidPath);
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+  }
+
+  Future<void> _showEntryContextMenu(
+    TapDownDetails details,
+    FsEntry entry,
+  ) async {
+    _entryContextMenuOpening = true;
+    final t = widget.text;
+    final selectedPaths = _selectedEntryPaths.contains(entry.path)
+        ? _selectedEntryPaths.toList()
+        : <String>[entry.path];
+    final isMultiSelection = selectedPaths.length > 1;
+
+    final action = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        details.globalPosition.dx,
+        details.globalPosition.dy,
+        details.globalPosition.dx,
+        details.globalPosition.dy,
+      ),
+      items: [
+        if (!isMultiSelection && entry.isDirectory)
+          _menuItem('newTab', t.openInNewTab, shortcut: 'Shift+Enter'),
+        if (!isMultiSelection && !entry.isDirectory)
+          _menuItem('open', t.open, shortcut: 'Enter'),
+        if (!isMultiSelection && !entry.isDirectory)
+          _buildOpenWithMenuItem(path: entry.path, label: t.openWith),
+        if (!isMultiSelection) const PopupMenuDivider(height: 8),
+        if (!isMultiSelection && entry.isDirectory)
+          _menuItem('favorite', t.addFavorite),
+        if (!isMultiSelection && entry.isDirectory)
+          const PopupMenuDivider(height: 8),
+        if (!isMultiSelection) _menuItem('rename', t.rename, shortcut: 'F2'),
+        _menuItem('copy', t.copy),
+        _menuItem('cut', t.cut),
+        _menuItem('delete', widget.deleteMenuLabel),
+        if (!isMultiSelection) const PopupMenuDivider(height: 8),
+        if (!isMultiSelection) _menuItem('property', t.property),
+      ],
+    );
+    _entryContextMenuOpening = false;
+
+    if (action == null) {
+      return;
+    }
+
+    switch (action) {
+      case 'newTab':
+        await _openFolderInNewTab(entry.path);
+        break;
+      case 'open':
+        await _openEntry(entry.path);
+        break;
+      case 'openWith':
+        await _showOpenWithSubmenu(
+          globalPosition: details.globalPosition,
+          path: entry.path,
+        );
+        break;
+      case '_openWithDisabled':
+      case '_dismissPrimaryAfterSubmenuOutsideTap':
+        break;
+      case 'rename':
+        await _renameEntry(entry);
+        break;
+      case 'favorite':
+        _addFavoriteFolder(entry.path);
+        break;
+      case 'copy':
+        widget.state.setClipboard(selectedPaths, ClipboardAction.copy);
+        break;
+      case 'cut':
+        widget.state.setClipboard(selectedPaths, ClipboardAction.cut);
+        break;
+      case 'delete':
+        if (isMultiSelection) {
+          await widget.state.deletePaths(selectedPaths);
+        } else {
+          await widget.state.deleteEntry(entry);
+        }
+        break;
+      case 'property':
+        widget.state.openProperty(entry.path);
+        break;
+      default:
+        break;
+    }
+  }
+
+  Future<void> _showBlankContextMenu(TapDownDetails details) async {
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted || _entryContextMenuOpening) {
+      return;
+    }
+
+    final t = widget.text;
+    final action = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        details.globalPosition.dx,
+        details.globalPosition.dy,
+        details.globalPosition.dx,
+        details.globalPosition.dy,
+      ),
+      items: [
+        _menuItem('newFolder', t.newFolder),
+        const PopupMenuDivider(height: 8),
+        _menuItem('property', t.property),
+      ],
+    );
+
+    if (action == 'newFolder') {
+      await _createFolder();
+    } else if (action == 'property') {
+      widget.state.openProperty(
+        widget.state.isFolderTab ? widget.state.activeTab.currentPath : null,
+      );
+    }
+  }
+
+  Future<void> _renameEntry(FsEntry entry) async {
+    _startInlineRename(entry);
+  }
+
+  Future<void> _createFolder() async {
+    final input = TextEditingController();
+    final folderName = await showDialog<String>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text(widget.text.newFolder),
+          content: TextField(
+            controller: input,
+            autofocus: true,
+            decoration: InputDecoration(hintText: widget.text.createFolderHint),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(widget.text.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(input.text.trim()),
+              child: Text(widget.text.confirm),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (folderName == null || folderName.isEmpty) {
+      return;
+    }
+    await widget.state.createFolderInCurrentPath(folderName);
+  }
+
+  String _formatDate(DateTime dt) {
+    final yyyy = dt.year.toString().padLeft(4, '0');
+    final mm = dt.month.toString().padLeft(2, '0');
+    final dd = dt.day.toString().padLeft(2, '0');
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mi = dt.minute.toString().padLeft(2, '0');
+    return '$yyyy-$mm-$dd $hh:$mi';
+  }
+
+  String _formatSize(int size) {
+    const units = <String>['B', 'KB', 'MB', 'GB', 'TB'];
+    var value = size.toDouble();
+    var unitIndex = 0;
+    while (value >= 1024 && unitIndex < units.length - 1) {
+      value /= 1024;
+      unitIndex += 1;
+    }
+    if (unitIndex == 0) {
+      return '${value.toInt()} ${units[unitIndex]}';
+    }
+    return '${value.toStringAsFixed(1)} ${units[unitIndex]}';
+  }
+
+  List<FsEntry> _sortedEntriesForList(List<FsEntry> source) {
+    final cached = _sortedEntriesCache;
+    if (cached != null &&
+        identical(_sortedEntriesSourceRef, source) &&
+        _sortedEntriesSortColumn == _sortColumn &&
+        _sortedEntriesSortAscending == _sortAscending) {
+      return cached;
+    }
+
+    final entries = List<FsEntry>.from(source);
+
+    int compareValue(FsEntry a, FsEntry b) {
+      switch (_sortColumn) {
+        case _ListSortColumn.name:
+          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        case _ListSortColumn.createdTime:
+          return a.createdAt.compareTo(b.createdAt);
+        case _ListSortColumn.updatedTime:
+          return a.updatedAt.compareTo(b.updatedAt);
+        case _ListSortColumn.size:
+          final aSize = a.isDirectory ? -1 : a.size;
+          final bSize = b.isDirectory ? -1 : b.size;
+          return aSize.compareTo(bSize);
+      }
+    }
+
+    entries.sort((a, b) {
+      final primary = compareValue(a, b);
+      if (primary != 0) {
+        return _sortAscending ? primary : -primary;
+      }
+      final fallback = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      return _sortAscending ? fallback : -fallback;
+    });
+
+    _sortedEntriesSourceRef = source;
+    _sortedEntriesSortColumn = _sortColumn;
+    _sortedEntriesSortAscending = _sortAscending;
+    _sortedEntriesCache = entries;
+    return entries;
+  }
+
+  void _changeSort(_ListSortColumn column) {
+    _update(() {
+      if (_sortColumn == column) {
+        _sortAscending = !_sortAscending;
+      } else {
+        _sortColumn = column;
+        _sortAscending = true;
+      }
+      _sortedEntriesCache = null;
+      _sortedEntriesSourceRef = null;
+      _sortedEntriesSortColumn = null;
+      _sortedEntriesSortAscending = null;
+    });
+  }
+
+  void _resizeListColumns({
+    required int leftColumnIndex,
+    required double deltaDx,
+    required double columnsTotalWidth,
+  }) {
+    if (leftColumnIndex < 0 || leftColumnIndex > 2 || columnsTotalWidth <= 0) {
+      return;
+    }
+    final pairTotal =
+        _listColumnRatios[leftColumnIndex] +
+        _listColumnRatios[leftColumnIndex + 1];
+    final deltaRatio = deltaDx / columnsTotalWidth;
+    final minLeftRatio =
+        _listMinColumnWidths[leftColumnIndex] / columnsTotalWidth;
+    final minRightRatio =
+        _listMinColumnWidths[leftColumnIndex + 1] / columnsTotalWidth;
+    final newLeft = (_listColumnRatios[leftColumnIndex] + deltaRatio)
+        .clamp(minLeftRatio, pairTotal - minRightRatio)
+        .toDouble();
+    final nextRatios = List<double>.from(_listColumnRatios);
+    nextRatios[leftColumnIndex] = newLeft;
+    nextRatios[leftColumnIndex + 1] = pairTotal - newLeft;
+    _update(() {
+      _listColumnRatios = nextRatios;
+    });
+  }
+
+  void _startInlineRename(FsEntry entry) {
+    final name = entry.name;
+    var selectEnd = name.length;
+    if (!entry.isDirectory) {
+      final dotIndex = name.lastIndexOf('.');
+      if (dotIndex > 0) {
+        selectEnd = dotIndex;
+      }
+    }
+
+    _update(() {
+      _renamingEntryPath = entry.path;
+      _renameController.text = name;
+      _renameController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: selectEnd,
+      );
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _renamingEntryPath != entry.path) {
+        return;
+      }
+      _renameFocusNode.requestFocus();
+    });
+  }
+
+  Future<void> _commitInlineRename({bool cancel = false}) async {
+    final targetPath = _renamingEntryPath;
+    if (targetPath == null) {
+      return;
+    }
+    final entry = _findEntryByPath(targetPath);
+    final nextName = _renameController.text.trim();
+    final oldName = entry?.name ?? '';
+
+    _update(() {
+      _renamingEntryPath = null;
+      _renameController.clear();
+    });
+
+    if (cancel || entry == null || nextName.isEmpty || nextName == oldName) {
+      return;
+    }
+
+    try {
+      await widget.state.renameEntry(entry, nextName);
+    } catch (_) {
+      if (mounted) {
+        _showSnack(widget.text.operationDone);
+      }
+      return;
+    }
+
+    final newPath =
+        '${File(entry.path).parent.path}${Platform.pathSeparator}$nextName';
+    _update(() {
+      _selectedEntryPaths
+        ..clear()
+        ..add(newPath);
+      _selectionAnchorPath = newPath;
+      _previewTargetPath = newPath;
+    });
+  }
+
+  Widget _buildInlineRenameField({required TextStyle style}) {
+    final fontSize = style.fontSize ?? 14;
+    final fieldStyle = style.copyWith(height: 1.0);
+    return SizedBox(
+      height: 30,
+      child: TextField(
+        controller: _renameController,
+        focusNode: _renameFocusNode,
+        autofocus: true,
+        maxLines: 1,
+        style: fieldStyle,
+        strutStyle: StrutStyle(
+          fontSize: fontSize,
+          height: 1.0,
+          forceStrutHeight: true,
+        ),
+        cursorHeight: fontSize,
+        textAlignVertical: TextAlignVertical.center,
+        decoration: InputDecoration(
+          isDense: true,
+          isCollapsed: true,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 6,
+            vertical: 0,
+          ),
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+        ),
+        onSubmitted: (_) => unawaited(_commitInlineRename()),
+        onEditingComplete: () => unawaited(_commitInlineRename()),
+      ),
+    );
+  }
+
+  bool _isEditingText() {
+    final primaryFocus = FocusManager.instance.primaryFocus;
+    final focusWidget = primaryFocus?.context?.widget;
+    return focusWidget is EditableText;
+  }
+
+  List<FsEntry> _orderedEntriesForKeyboard(List<FsEntry> entries) {
+    final state = widget.state;
+    if (state.activeTab.viewMode == FolderViewMode.list) {
+      return _sortedEntriesForList(entries);
+    }
+    return entries;
+  }
+
+  void _moveSelectionByArrow({
+    required List<FsEntry> entries,
+    required int delta,
+  }) {
+    if (entries.isEmpty) {
+      return;
+    }
+
+    int? nextIndex;
+    _update(() {
+      final anchor = _selectionAnchorPath;
+      final currentPath = anchor != null && _selectedEntryPaths.contains(anchor)
+          ? anchor
+          : _singleSelectedPath();
+      final currentIndex = currentPath == null
+          ? -1
+          : entries.indexWhere((entry) => entry.path == currentPath);
+      nextIndex = currentIndex == -1
+          ? (delta > 0 ? 0 : entries.length - 1)
+          : (currentIndex + delta).clamp(0, entries.length - 1);
+      final nextPath = entries[nextIndex!].path;
+      _selectedEntryPaths
+        ..clear()
+        ..add(nextPath);
+      _selectionAnchorPath = nextPath;
+      _previewTargetPath = nextPath;
+    });
+    if (nextIndex != null) {
+      _ensureSelectionVisible(index: nextIndex!);
+    }
+  }
+
+  void _ensureSelectionVisible({required int index}) {
+    final viewMode = widget.state.activeTab.viewMode;
+    if (viewMode == FolderViewMode.list) {
+      _ensureListSelectionVisible(index: index);
+      return;
+    }
+    _ensureGridSelectionVisible(index: index);
+  }
+
+  void _ensureListSelectionVisible({required int index}) {
+    if (!_listScrollController.hasClients) {
+      return;
+    }
+    const rowExtent = 35.0; // 34 row + 1 separator
+    final itemTop = index * rowExtent;
+    final itemBottom = itemTop + rowExtent;
+    final position = _listScrollController.position;
+    var targetOffset = position.pixels;
+
+    if (itemBottom > position.pixels + position.viewportDimension) {
+      targetOffset = itemBottom - position.viewportDimension;
+    } else if (itemTop < position.pixels) {
+      targetOffset = itemTop;
+    } else {
+      return;
+    }
+
+    targetOffset = targetOffset.clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if ((targetOffset - position.pixels).abs() < 0.5) {
+      return;
+    }
+    unawaited(
+      _listScrollController.animateTo(
+        targetOffset,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+      ),
+    );
+  }
+
+  void _ensureGridSelectionVisible({required int index}) {
+    if (!_gridScrollController.hasClients || _gridViewportWidth <= 0) {
+      return;
+    }
+
+    const crossAxisCount = 5;
+    const crossAxisSpacing = 10.0;
+    const mainAxisSpacing = 10.0;
+    const padding = 12.0;
+    const aspectRatio = 1.35;
+
+    final contentWidth =
+        _gridViewportWidth -
+        (padding * 2) -
+        (crossAxisSpacing * (crossAxisCount - 1));
+    if (contentWidth <= 0) {
+      return;
+    }
+    final tileWidth = contentWidth / crossAxisCount;
+    final tileHeight = tileWidth / aspectRatio;
+    final row = index ~/ crossAxisCount;
+    final itemTop = padding + (row * (tileHeight + mainAxisSpacing));
+    final itemBottom = itemTop + tileHeight;
+
+    final position = _gridScrollController.position;
+    var targetOffset = position.pixels;
+    if (itemBottom > position.pixels + position.viewportDimension) {
+      targetOffset = itemBottom - position.viewportDimension;
+    } else if (itemTop < position.pixels) {
+      targetOffset = itemTop;
+    } else {
+      return;
+    }
+
+    targetOffset = targetOffset.clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if ((targetOffset - position.pixels).abs() < 0.5) {
+      return;
+    }
+    unawaited(
+      _gridScrollController.animateTo(
+        targetOffset,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+      ),
+    );
+  }
+
+  void _togglePreviewBySpace() {
+    final state = widget.state;
+    if (state.isRightPanelOpen &&
+        state.activeRightTab == SidePanelTab.preview) {
+      state.closeRightPanel();
+      _disposePreviewMediaController();
+      return;
+    }
+
+    final selectedPath = _singleSelectedPath();
+    if (selectedPath == null) {
+      return;
+    }
+
+    _update(() {
+      _previewTargetPath = selectedPath;
+    });
+    state.openPanelTab(SidePanelTab.preview);
+  }
+
+  KeyEventResult _handleKeyboardEvent(KeyEvent event, List<FsEntry> entries) {
+    final state = widget.state;
+    final isKeyDown = event is KeyDownEvent;
+    final isKeyRepeat = event is KeyRepeatEvent;
+    if ((!isKeyDown && !isKeyRepeat) || !state.isFolderTab) {
+      return KeyEventResult.ignored;
+    }
+
+    final allowSingleActionOnly = isKeyDown;
+
+    final isRenameShortcut = _isRenameShortcut(event);
+
+    if (_renamingEntryPath != null && isRenameShortcut) {
+      return KeyEventResult.handled;
+    }
+    if (_renamingEntryPath != null &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      unawaited(_commitInlineRename(cancel: true));
+      return KeyEventResult.handled;
+    }
+    if (_isEditingText()) {
+      return KeyEventResult.ignored;
+    }
+
+    if (event.logicalKey == LogicalKeyboardKey.space && allowSingleActionOnly) {
+      _togglePreviewBySpace();
+      return KeyEventResult.handled;
+    }
+
+    if (isRenameShortcut && allowSingleActionOnly) {
+      final entry = _singleSelectedEntry(entries);
+      if (entry != null) {
+        _startInlineRename(entry);
+      }
+      return KeyEventResult.handled;
+    }
+
+    if ((event.logicalKey == LogicalKeyboardKey.enter ||
+            event.logicalKey == LogicalKeyboardKey.numpadEnter) &&
+        allowSingleActionOnly) {
+      final entry = _singleSelectedEntry(entries);
+      if (entry == null) {
+        return KeyEventResult.handled;
+      }
+      final shiftPressed = HardwareKeyboard.instance.isShiftPressed;
+      if (entry.isDirectory) {
+        if (shiftPressed) {
+          unawaited(_openFolderInNewTab(entry.path));
+        } else {
+          unawaited(widget.state.openFolderInCurrentTab(entry.path));
+        }
+      } else {
+        unawaited(_openEntry(entry.path));
+      }
+      return KeyEventResult.handled;
+    }
+
+    final isGridView = state.activeTab.viewMode == FolderViewMode.grid;
+    final logicalKey = event.logicalKey;
+    final delta = switch (logicalKey) {
+      LogicalKeyboardKey.arrowDown => isGridView ? 5 : 1,
+      LogicalKeyboardKey.arrowUp => isGridView ? -5 : -1,
+      LogicalKeyboardKey.arrowLeft when isGridView => -1,
+      LogicalKeyboardKey.arrowRight when isGridView => 1,
+      _ => null,
+    };
+    if (delta != null) {
+      final orderedEntries = _orderedEntriesForKeyboard(entries);
+      _moveSelectionByArrow(entries: orderedEntries, delta: delta);
+      return KeyEventResult.handled;
+    }
+
+    return KeyEventResult.ignored;
+  }
+
+  bool _isRenameShortcut(KeyEvent event) {
+    if (event.logicalKey == LogicalKeyboardKey.f2) {
+      return true;
+    }
+
+    final isFnPressed = HardwareKeyboard.instance.logicalKeysPressed.contains(
+      LogicalKeyboardKey.fn,
+    );
+    return isFnPressed && event.physicalKey == PhysicalKeyboardKey.f2;
+  }
+}
+
+class _HoverMenuItem extends StatefulWidget {
+  const _HoverMenuItem({
+    required this.child,
+    required this.onTap,
+    required this.hoverColor,
+    required this.height,
+  });
+
+  final Widget child;
+  final VoidCallback onTap;
+  final Color hoverColor;
+  final double height;
+
+  @override
+  State<_HoverMenuItem> createState() => _HoverMenuItemState();
+}
+
+class _HoverMenuItemState extends State<_HoverMenuItem> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 90),
+          height: widget.height,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          alignment: Alignment.centerLeft,
+          color: _hovered ? widget.hoverColor : Colors.transparent,
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
