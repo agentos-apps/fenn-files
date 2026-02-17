@@ -14,6 +14,7 @@ import '../../l10n/app_text.dart';
 import '../../models/enums.dart';
 import '../../models/fs_entry.dart';
 import '../../services/file_open_service.dart';
+import '../../services/file_metadata_service.dart';
 import '../../state/explorer_state.dart';
 import 'theme/blue_biz_colors.dart';
 import 'widgets/native_file_icon.dart';

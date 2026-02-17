@@ -3,6 +3,26 @@ import CoreServices
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
+  private func resolveFileDates(path: String) -> [String: Int64] {
+    let fileURL = URL(fileURLWithPath: path)
+    var output: [String: Int64] = [:]
+
+    if let values = try? fileURL.resourceValues(forKeys: [.creationDateKey]),
+      let creationDate = values.creationDate
+    {
+      output["createdAtMs"] = Int64((creationDate.timeIntervalSince1970 * 1000).rounded())
+    }
+
+    if let mdItem = MDItemCreate(nil, path as CFString),
+      let rawDateAdded = MDItemCopyAttribute(mdItem, kMDItemDateAdded as CFString),
+      let dateAdded = rawDateAdded as? Date
+    {
+      output["dateAddedMs"] = Int64((dateAdded.timeIntervalSince1970 * 1000).rounded())
+    }
+
+    return output
+  }
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
@@ -122,6 +142,36 @@ class MainFlutterWindow: NSWindow {
       default:
         result(FlutterMethodNotImplemented)
       }
+    }
+
+    let fileMetadataChannel = FlutterMethodChannel(
+      name: "fenn_files/file_metadata",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    fileMetadataChannel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "getFileDatesBatch" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard
+        let args = call.arguments as? [String: Any],
+        let paths = args["paths"] as? [String]
+      else {
+        result([String: [String: Int64]]())
+        return
+      }
+      guard let self else {
+        result([String: [String: Int64]]())
+        return
+      }
+
+      var dataByPath: [String: [String: Int64]] = [:]
+      for path in paths {
+        let dates = self.resolveFileDates(path: path)
+        if !dates.isEmpty {
+          dataByPath[path] = dates
+        }
+      }
+      result(dataByPath)
     }
 
     super.awakeFromNib()

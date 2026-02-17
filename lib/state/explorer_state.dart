@@ -6,6 +6,7 @@ import '../models/enums.dart';
 import '../models/explorer_tab.dart';
 import '../models/fs_entry.dart';
 import '../models/pending_clipboard.dart';
+import '../services/file_metadata_service.dart';
 
 class ExplorerState extends ChangeNotifier {
   ExplorerState({
@@ -100,16 +101,23 @@ class ExplorerState extends ChangeNotifier {
       }
 
       final entities = directory.listSync(followLinks: false);
+      final nativeDatesByPath = await FileMetadataService.datesForPaths(
+        entities.map((entity) => entity.path).toList(growable: false),
+      );
       final entries = <FsEntry>[];
       for (final entity in entities) {
         try {
           final stat = entity.statSync();
+          final nativeDates = nativeDatesByPath[entity.path];
           entries.add(
             FsEntry(
               path: entity.path,
               name: folderName(entity.path),
               isDirectory: stat.type == FileSystemEntityType.directory,
-              createdAt: stat.changed,
+              createdAt:
+                  nativeDates?.createdAt ??
+                  nativeDates?.dateAddedAt ??
+                  stat.changed,
               updatedAt: stat.modified,
               size: stat.size,
             ),

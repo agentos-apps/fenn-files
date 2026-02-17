@@ -548,7 +548,9 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
       final modifiedAtMs = stat.modified.millisecondsSinceEpoch;
       final baseName = widget.state.folderName(path);
       final safeBaseName = baseName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-      final cacheDir = Directory('${Directory.systemTemp.path}/fenn_pdf_preview');
+      final cacheDir = Directory(
+        '${Directory.systemTemp.path}/fenn_pdf_preview',
+      );
       if (!await cacheDir.exists()) {
         await cacheDir.create(recursive: true);
       }
@@ -1511,7 +1513,7 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
                   if (stat != null) ...[
                     _propertyRow(
                       widget.text.createdTime,
-                      _formatDate(stat.changed),
+                      _formatDate(meta.createdAt ?? stat.changed),
                       colors,
                     ),
                     _propertyRow(
@@ -1562,7 +1564,7 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
                 if (stat != null) ...[
                   _propertyRow(
                     widget.text.createdTime,
-                    _formatDate(stat.changed),
+                    _formatDate(meta.createdAt ?? stat.changed),
                     colors,
                   ),
                   _propertyRow(
@@ -1598,9 +1600,11 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
     } catch (_) {
       stat = null;
     }
+    final nativeDates = await FileMetadataService.datesForPath(path);
     return _PathMeta(
       isDirectory: type == FileSystemEntityType.directory,
       stat: stat,
+      createdAt: nativeDates?.createdAt ?? nativeDates?.dateAddedAt,
     );
   }
 
@@ -1783,13 +1787,27 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
 }
 
 class _PathMeta {
-  const _PathMeta({required this.isDirectory, required this.stat});
+  const _PathMeta({
+    required this.isDirectory,
+    required this.stat,
+    required this.createdAt,
+  });
 
   final bool isDirectory;
   final FileStat? stat;
+  final DateTime? createdAt;
 }
 
-enum _PreviewKind { folder, image, text, archive, quickLook, audio, video, other }
+enum _PreviewKind {
+  folder,
+  image,
+  text,
+  archive,
+  quickLook,
+  audio,
+  video,
+  other,
+}
 
 class _FolderPreviewInfo {
   const _FolderPreviewInfo({
