@@ -1,10 +1,14 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:chatkit_dart/chatkit_dart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'agent/fenn_files_tool.dart';
 import 'l10n/app_text.dart';
 import 'models/enums.dart';
+import 'persistence/fenn_db/fenn_database.dart';
 import 'persistence/settings_store.dart';
 import 'state/explorer_state.dart';
 import 'ui/macos/home_page.dart';
@@ -28,6 +32,9 @@ class _FennFilesAppState extends State<FennFilesApp> {
   late bool _folderSectionCollapsed;
   late bool _favoriteSectionCollapsed;
   late String _defaultFolderPath;
+  late AgentOsConfig _agentConfig;
+  late ChatKitRuntime _agentRuntime;
+  late FennFilesTool _fennFilesTool;
 
   @override
   void initState() {
@@ -46,6 +53,17 @@ class _FennFilesAppState extends State<FennFilesApp> {
       initialRightPaneWidth: widget.settingsStore.loadRightPaneWidth(),
       initialShowHidden: widget.settingsStore.loadShowHidden(),
     );
+    _agentConfig = const AgentOsConfig(
+      baseUrl: AgentOsConfig.defaultBaseUrl,
+      bundleId: 'com.litevar.fennFiles',
+    );
+    _fennFilesTool = FennFilesTool();
+    _agentRuntime = ChatKitRuntime(
+      config: _agentConfig,
+      tool: _fennFilesTool,
+      capability: _buildAgentCapability(),
+    );
+    unawaited(_agentRuntime.start());
   }
 
   String _userHomePath() {
@@ -170,6 +188,42 @@ class _FennFilesAppState extends State<FennFilesApp> {
     widget.settingsStore.saveDefaultFolderPath(path);
   }
 
+  Capability _buildAgentCapability() {
+    return Capability(
+      systemPrompt:
+          'You are the fenn-files assistant for local file management.\n'
+          'Use fenn-files tool functions when possible instead of guessing.\n'
+          'Currently available core function: search_files_indexed.\n'
+          'When searching files, call search_files_indexed with folder_path and relevant filters.\n'
+          'Prefer precise filters (name_contains, ext, is_directory, size, mtime) and paginate with limit/offset.\n'
+          'If the tool returns no results, state that clearly and suggest broader filters.\n'
+          'Do not claim file content or operations you did not verify via tool results.\n'
+          'Only operate within the user-selected workspace paths and respect hidden system data like .fenn.',
+    );
+  }
+
+  Future<void> _onAgentConfigSaved(AgentOsConfig config) async {
+    setState(() {
+      _agentConfig = config;
+    });
+    _agentRuntime.updateConfig(config);
+  }
+
+  Future<void> _onAgentLogout() async {
+    setState(() {
+      _agentConfig = AgentOsConfig.empty;
+    });
+    _agentRuntime.updateConfig(_agentConfig);
+  }
+
+  @override
+  void dispose() {
+    unawaited(FennDatabaseManager.instance.dispose());
+    unawaited(_agentRuntime.dispose());
+    unawaited(_fennFilesTool.dispose());
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -215,6 +269,10 @@ class _FennFilesAppState extends State<FennFilesApp> {
                   _onFavoriteSectionCollapsedChanged,
               initialDefaultFolderPath: _defaultFolderPath,
               onDefaultFolderPathChanged: _onDefaultFolderPathChanged,
+              agentConfig: _agentConfig,
+              agentRuntime: _agentRuntime,
+              onAgentConfigSaved: _onAgentConfigSaved,
+              onAgentLogout: _onAgentLogout,
             );
           }
 
@@ -237,6 +295,10 @@ class _FennFilesAppState extends State<FennFilesApp> {
                 _onFavoriteSectionCollapsedChanged,
             initialDefaultFolderPath: _defaultFolderPath,
             onDefaultFolderPathChanged: _onDefaultFolderPathChanged,
+            agentConfig: _agentConfig,
+            agentRuntime: _agentRuntime,
+            onAgentConfigSaved: _onAgentConfigSaved,
+            onAgentLogout: _onAgentLogout,
           );
         },
       ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,8 @@ import '../models/explorer_tab.dart';
 import '../models/fs_entry.dart';
 import '../models/pending_clipboard.dart';
 import '../services/file_metadata_service.dart';
+import '../services/indexing/folder_index_service.dart';
+import '../services/indexing/operation_log_service.dart';
 
 class ExplorerState extends ChangeNotifier {
   ExplorerState({
@@ -15,7 +18,10 @@ class ExplorerState extends ChangeNotifier {
     required this.initialLeftPaneWidth,
     required this.initialRightPaneWidth,
     required bool initialShowHidden,
-  }) {
+    FolderIndexService? folderIndexService,
+    OperationLogService? operationLogService,
+  }) : _folderIndexService = folderIndexService ?? FolderIndexService(),
+       _operationLogService = operationLogService ?? OperationLogService() {
     _tabs.add(
       ExplorerTab.folder(title: folderName(initialPath), path: initialPath),
     );
@@ -27,6 +33,8 @@ class ExplorerState extends ChangeNotifier {
   final double initialLeftPaneWidth;
   final double initialRightPaneWidth;
   final String userHomePath;
+  final FolderIndexService _folderIndexService;
+  final OperationLogService _operationLogService;
 
   final List<ExplorerTab> _tabs = <ExplorerTab>[];
   final List<ExplorerTab> _closedTabs = <ExplorerTab>[];
@@ -138,6 +146,9 @@ class ExplorerState extends ChangeNotifier {
       _errorsByTabId[tabId] = null;
       _loadingByTabId[tabId] = false;
       notifyListeners();
+      unawaited(
+        _folderIndexService.indexFolder(folderPath: path, entries: entries),
+      );
     } catch (_) {
       _entriesByTabId[tabId] = const <FsEntry>[];
       _errorsByTabId[tabId] = 'error';
@@ -352,8 +363,35 @@ class ExplorerState extends ChangeNotifier {
         : File(entry.path);
     final parent = File(entry.path).parent.path;
     final newPath = '$parent/$nextName';
-    await oldEntity.rename(newPath);
-    await loadEntriesForActiveTab();
+    try {
+      await oldEntity.rename(newPath);
+      unawaited(
+        _operationLogService.log(
+          folderPath: parent,
+          actor: 'user',
+          action: 'move',
+          targetPath: newPath,
+          fromPath: entry.path,
+          toPath: newPath,
+          success: true,
+        ),
+      );
+      await loadEntriesForActiveTab();
+    } catch (_) {
+      unawaited(
+        _operationLogService.log(
+          folderPath: parent,
+          actor: 'user',
+          action: 'move',
+          targetPath: entry.path,
+          fromPath: entry.path,
+          toPath: newPath,
+          success: false,
+          errorCode: 'rename_failed',
+        ),
+      );
+      rethrow;
+    }
   }
 
   Future<void> deleteEntry(FsEntry entry) async {
@@ -372,12 +410,52 @@ class ExplorerState extends ChangeNotifier {
     await loadEntriesForActiveTab();
   }
 
+  Future<void> permanentlyDeleteEntry(FsEntry entry) async {
+    await _deletePathPermanently(entry.path);
+    await loadEntriesForActiveTab();
+  }
+
+  Future<void> permanentlyDeletePaths(List<String> paths) async {
+    for (final path in paths.toSet()) {
+      try {
+        await _deletePathPermanently(path);
+      } catch (_) {
+        // Ignore individual failures, continue deleting others.
+      }
+    }
+    await loadEntriesForActiveTab();
+  }
+
   Future<void> createFolderInCurrentPath(String name) async {
     if (!isFolderTab) {
       return;
     }
-    await Directory('${activeTab.currentPath}/$name').create(recursive: true);
-    await loadEntriesForActiveTab();
+    final targetPath = '${activeTab.currentPath}/$name';
+    try {
+      await Directory(targetPath).create(recursive: true);
+      unawaited(
+        _operationLogService.log(
+          folderPath: activeTab.currentPath,
+          actor: 'user',
+          action: 'mkdir',
+          targetPath: targetPath,
+          success: true,
+        ),
+      );
+      await loadEntriesForActiveTab();
+    } catch (_) {
+      unawaited(
+        _operationLogService.log(
+          folderPath: activeTab.currentPath,
+          actor: 'user',
+          action: 'mkdir',
+          targetPath: targetPath,
+          success: false,
+          errorCode: 'mkdir_failed',
+        ),
+      );
+      rethrow;
+    }
   }
 
   void setClipboard(List<String> paths, ClipboardAction action) {
@@ -605,8 +683,31 @@ class ExplorerState extends ChangeNotifier {
         } else {
           await File(sourcePath).rename(destinationPath);
         }
+        unawaited(
+          _operationLogService.log(
+            folderPath: targetDirectoryPath,
+            actor: 'user',
+            action: 'move',
+            targetPath: destinationPath,
+            fromPath: sourcePath,
+            toPath: destinationPath,
+            success: true,
+          ),
+        );
         movedCount += 1;
       } catch (_) {
+        unawaited(
+          _operationLogService.log(
+            folderPath: targetDirectoryPath,
+            actor: 'user',
+            action: 'move',
+            targetPath: sourcePath,
+            fromPath: sourcePath,
+            toPath: destinationPath,
+            success: false,
+            errorCode: 'move_failed',
+          ),
+        );
         // Ignore single file failures and continue moving others.
       }
     }
@@ -649,31 +750,108 @@ class ExplorerState extends ChangeNotifier {
       return;
     }
 
-    final movedBySystemApi = await _movePathToTrashBySystemApi(
-      sourcePath: sourcePath,
-      type: type,
-    );
-    if (movedBySystemApi) {
+    final parentPath = File(sourcePath).parent.path;
+
+    try {
+      final movedBySystemApi = await _movePathToTrashBySystemApi(
+        sourcePath: sourcePath,
+        type: type,
+      );
+      if (movedBySystemApi) {
+        unawaited(
+          _operationLogService.log(
+            folderPath: parentPath,
+            actor: 'user',
+            action: 'delete',
+            targetPath: sourcePath,
+            fromPath: sourcePath,
+            success: true,
+          ),
+        );
+        return;
+      }
+
+      final trashPath = _trashDirectoryPath();
+      final trashDir = Directory(trashPath);
+      if (!trashDir.existsSync()) {
+        trashDir.createSync(recursive: true);
+      }
+
+      final fileName = folderName(sourcePath);
+      final targetPath = _resolveAvailableDestinationPath(
+        directoryPath: trashPath,
+        name: fileName,
+        isDirectory: type == FileSystemEntityType.directory,
+      );
+
+      if (type == FileSystemEntityType.directory) {
+        await Directory(sourcePath).rename(targetPath);
+      } else {
+        await File(sourcePath).rename(targetPath);
+      }
+      unawaited(
+        _operationLogService.log(
+          folderPath: parentPath,
+          actor: 'user',
+          action: 'delete',
+          targetPath: sourcePath,
+          fromPath: sourcePath,
+          toPath: targetPath,
+          success: true,
+        ),
+      );
+    } catch (_) {
+      unawaited(
+        _operationLogService.log(
+          folderPath: parentPath,
+          actor: 'user',
+          action: 'delete',
+          targetPath: sourcePath,
+          fromPath: sourcePath,
+          success: false,
+          errorCode: 'delete_failed',
+        ),
+      );
+      rethrow;
+    }
+  }
+
+  Future<void> _deletePathPermanently(String sourcePath) async {
+    final type = FileSystemEntity.typeSync(sourcePath);
+    if (type == FileSystemEntityType.notFound) {
       return;
     }
 
-    final trashPath = _trashDirectoryPath();
-    final trashDir = Directory(trashPath);
-    if (!trashDir.existsSync()) {
-      trashDir.createSync(recursive: true);
-    }
-
-    final fileName = folderName(sourcePath);
-    final targetPath = _resolveAvailableDestinationPath(
-      directoryPath: trashPath,
-      name: fileName,
-      isDirectory: type == FileSystemEntityType.directory,
-    );
-
-    if (type == FileSystemEntityType.directory) {
-      await Directory(sourcePath).rename(targetPath);
-    } else {
-      await File(sourcePath).rename(targetPath);
+    final parentPath = File(sourcePath).parent.path;
+    try {
+      if (type == FileSystemEntityType.directory) {
+        await Directory(sourcePath).delete(recursive: true);
+      } else {
+        await File(sourcePath).delete();
+      }
+      unawaited(
+        _operationLogService.log(
+          folderPath: parentPath,
+          actor: 'user',
+          action: 'delete_permanent',
+          targetPath: sourcePath,
+          fromPath: sourcePath,
+          success: true,
+        ),
+      );
+    } catch (_) {
+      unawaited(
+        _operationLogService.log(
+          folderPath: parentPath,
+          actor: 'user',
+          action: 'delete_permanent',
+          targetPath: sourcePath,
+          fromPath: sourcePath,
+          success: false,
+          errorCode: 'delete_permanent_failed',
+        ),
+      );
+      rethrow;
     }
   }
 

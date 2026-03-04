@@ -34,20 +34,20 @@ class BlueBizColors extends ThemeExtension<BlueBizColors> {
   final Color panel;
 
   static const light = BlueBizColors(
-    chromeTop: Color(0xFFEFF4FF),
-    chromeBottom: Color(0xFFF7FAFF),
+    chromeTop: Color(0xFFF5F6F8),
+    chromeBottom: Color(0xFFF2F4F8),
     surface: Color(0xFFFFFFFF),
-    sidebar: Color(0xFFF2F6FF),
-    divider: Color(0xFFD7E0F2),
-    subtleText: Color(0xFF63708A),
-    normalText: Color(0xFF2A3550),
-    highlightText: Color(0xFF1A2B5C),
+    sidebar: Color(0xFFF0F1F5),
+    divider: Color(0xFFE0E3EB),
+    subtleText: Color(0xFF7A8091),
+    normalText: Color(0xFF2E3445),
+    highlightText: Color(0xFF1F2433),
     fileNameText: Color(0xFF111827),
-    accent: Color(0xFF2E6BFF),
-    hover: Color(0x1A2E6BFF),
+    accent: Color(0xFF2E5FD6),
+    hover: Color(0x1A2E5FD6),
     activeTab: Color(0xFFFFFFFF),
-    inactiveTab: Color(0xFFDCE8FF),
-    panel: Color(0xFFF9FBFF),
+    inactiveTab: Color(0xFFE6E9F1),
+    panel: Color(0xFFF3F5FB),
   );
 
   static const dark = BlueBizColors(

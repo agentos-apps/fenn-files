@@ -20,27 +20,41 @@ extension _HomePageFolderViews on _SharedHomePageState {
       );
     }
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onSecondaryTapDown: _showBlankContextMenu,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: colors.divider),
+    return Focus(
+      focusNode: _keyboardFocusNode,
+      autofocus: true,
+      canRequestFocus: true,
+      onKeyEvent: (node, event) => _handleKeyboardEvent(event, entries),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) {
+          _resyncKeyboardStateSafely();
+          _keyboardFocusNode.requestFocus();
+        },
+        onSecondaryTapDown: (details) {
+          _resyncKeyboardStateSafely();
+          _keyboardFocusNode.requestFocus();
+          _showBlankContextMenu(details);
+        },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colors.divider),
+            ),
+            child: entries.isEmpty
+                ? Center(
+                    child: Text(
+                      widget.text.emptyFolder,
+                      style: TextStyle(color: colors.subtleText),
+                    ),
+                  )
+                : widget.state.activeTab.viewMode == FolderViewMode.list
+                ? _buildListView(colors, entries)
+                : _buildGridView(colors, entries),
           ),
-          child: entries.isEmpty
-              ? Center(
-                  child: Text(
-                    widget.text.emptyFolder,
-                    style: TextStyle(color: colors.subtleText),
-                  ),
-                )
-              : widget.state.activeTab.viewMode == FolderViewMode.list
-              ? _buildListView(colors, entries)
-              : _buildGridView(colors, entries),
         ),
       ),
     );
@@ -242,6 +256,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
                             if ((event.buttons & 1) == 0) {
                               return;
                             }
+                            _resyncKeyboardStateSafely();
                             _keyboardFocusNode.requestFocus();
                             _handleEntryTap(entry, sortedEntries);
                           },
@@ -378,6 +393,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
             if ((event.buttons & 1) == 0) {
               return;
             }
+            _resyncKeyboardStateSafely();
             _keyboardFocusNode.requestFocus();
             final hitIndex = _gridIndexAtLocalPosition(
               localPosition: event.localPosition,
@@ -459,6 +475,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
                       if ((event.buttons & 1) == 0) {
                         return;
                       }
+                      _resyncKeyboardStateSafely();
                       _keyboardFocusNode.requestFocus();
                       _handleEntryTap(entry, entries);
                     },

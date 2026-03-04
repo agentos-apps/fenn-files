@@ -9,6 +9,7 @@ import 'package:flutter_highlight/flutter_highlight.dart';
 import 'package:flutter_highlight/themes/darcula.dart';
 import 'package:flutter_highlight/themes/github.dart';
 import 'package:video_player/video_player.dart';
+import 'package:chatkit_dart/chatkit_dart.dart';
 
 import '../../l10n/app_text.dart';
 import '../../models/enums.dart';
@@ -17,6 +18,7 @@ import '../../services/file_open_service.dart';
 import '../../services/file_metadata_service.dart';
 import '../../state/explorer_state.dart';
 import 'theme/blue_biz_colors.dart';
+import 'widgets/agent_chat_panel.dart';
 import 'widgets/native_file_icon.dart';
 
 part 'home_page_actions.dart';
@@ -48,6 +50,10 @@ class SharedHomePage extends StatefulWidget {
     required this.onFavoriteSectionCollapsedChanged,
     required this.initialDefaultFolderPath,
     required this.onDefaultFolderPathChanged,
+    required this.agentConfig,
+    required this.agentRuntime,
+    required this.onAgentConfigSaved,
+    required this.onAgentLogout,
   });
 
   final ExplorerState state;
@@ -68,6 +74,10 @@ class SharedHomePage extends StatefulWidget {
   final ValueChanged<bool> onFavoriteSectionCollapsedChanged;
   final String initialDefaultFolderPath;
   final ValueChanged<String> onDefaultFolderPathChanged;
+  final AgentOsConfig agentConfig;
+  final ChatKitRuntime agentRuntime;
+  final Future<void> Function(AgentOsConfig) onAgentConfigSaved;
+  final Future<void> Function() onAgentLogout;
 
   @override
   State<SharedHomePage> createState() => _SharedHomePageState();
@@ -97,6 +107,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
   final FocusNode _renameFocusNode = FocusNode();
   final ScrollController _listScrollController = ScrollController();
   final ScrollController _gridScrollController = ScrollController();
+  Timer? _typeAheadClearTimer;
 
   bool _entryContextMenuOpening = false;
   Timer? _openWithSubmenuCloseTimer;
@@ -136,6 +147,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
   late bool _isFavoriteSectionCollapsed;
   bool _isVolumeSectionCollapsed = false;
   late String _defaultFolderPath;
+  String _typeAheadBuffer = '';
   _ListSortColumn _sortColumn = _ListSortColumn.name;
   bool _sortAscending = true;
   List<FsEntry>? _sortedEntriesCache;
@@ -435,6 +447,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
     widget.state.removeListener(_syncControllersWithState);
     _openWithSubmenuCloseTimer?.cancel();
     _openWithSuppressItemExitTimer?.cancel();
+    _typeAheadClearTimer?.cancel();
     _openWithSubmenuEntry?.remove();
     _openWithSubmenuEntry = null;
     _disposePreviewMediaController();
@@ -463,6 +476,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
         _renamingEntryPath = null;
         _lastPrimaryTapPath = null;
         _lastPrimaryTapAt = null;
+        _clearTypeAheadBuffer();
         _renameController.clear();
         _selectionSizeFutures.clear();
         _kindLabelFutures.clear();
@@ -484,6 +498,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
     _renamingEntryPath = null;
     _lastPrimaryTapPath = null;
     _lastPrimaryTapAt = null;
+    _clearTypeAheadBuffer();
     _renameController.clear();
     _selectionSizeFutures.clear();
     _kindLabelFutures.clear();
@@ -508,6 +523,12 @@ class _SharedHomePageState extends State<SharedHomePage> {
     setState(updater);
   }
 
+  void _clearTypeAheadBuffer() {
+    _typeAheadClearTimer?.cancel();
+    _typeAheadClearTimer = null;
+    _typeAheadBuffer = '';
+  }
+
   void _disposePreviewMediaController() {
     final controller = _previewMediaController;
     _previewMediaController = null;
@@ -518,88 +539,83 @@ class _SharedHomePageState extends State<SharedHomePage> {
     }
   }
 
+  void _resyncKeyboardStateSafely() {
+    unawaited(
+      HardwareKeyboard.instance.syncKeyboardState().catchError((_) {}),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = _colors(context);
 
-    return Focus(
-      focusNode: _keyboardFocusNode,
-      autofocus: true,
-      canRequestFocus: true,
-      onKeyEvent: (node, event) =>
-          _handleKeyboardEvent(event, widget.state.filteredEntries()),
-      child: Scaffold(
-        body: AnimatedBuilder(
-          animation: widget.state,
-          builder: (context, child) {
-            final state = widget.state;
-            final entries = state.filteredEntries();
+    return Scaffold(
+      body: AnimatedBuilder(
+        animation: widget.state,
+        builder: (context, child) {
+          final state = widget.state;
+          final entries = state.filteredEntries();
 
-            return DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    colors.chromeTop,
-                    colors.chromeBottom,
-                    colors.surface,
-                  ],
-                  stops: const [0.0, 0.2, 0.6],
-                ),
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [colors.chromeTop, colors.chromeBottom, colors.surface],
+                stops: const [0.0, 0.2, 0.6],
               ),
-              child: Column(
-                children: [
-                  _buildTabStrip(context, colors),
-                  if (!state.isFolderTab)
-                    Expanded(child: _buildSettingsPage(colors))
-                  else ...[
-                    _buildNavBar(context, colors),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          if (_isLeftSidebarOpen)
-                            SizedBox(
-                              width: state.leftPaneWidth,
-                              child: _buildQuickAccess(colors),
-                            ),
-                          if (_isLeftSidebarOpen)
-                            _buildVerticalResizer(
-                              onDrag: (delta) {
-                                final next = (state.leftPaneWidth + delta)
-                                    .clamp(180.0, 380.0)
-                                    .toDouble();
-                                state.setLeftPaneWidth(next);
-                                widget.onLeftPaneWidthChanged(next);
-                              },
-                              colors: colors,
-                            ),
-                          Expanded(child: _buildFolderArea(colors, entries)),
-                          if (state.isRightPanelOpen)
-                            _buildVerticalResizer(
-                              onDrag: (delta) {
-                                final next = (state.rightPaneWidth - delta)
-                                    .clamp(220.0, 500.0)
-                                    .toDouble();
-                                state.setRightPaneWidth(next);
-                                widget.onRightPaneWidthChanged(next);
-                              },
-                              colors: colors,
-                            ),
-                          if (state.isRightPanelOpen)
-                            SizedBox(
-                              width: state.rightPaneWidth,
-                              child: _buildRightPanel(colors, entries),
-                            ),
-                        ],
-                      ),
+            ),
+            child: Column(
+              children: [
+                _buildTabStrip(context, colors),
+                if (!state.isFolderTab)
+                  Expanded(child: _buildSettingsPage(colors))
+                else ...[
+                  _buildNavBar(context, colors),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        if (_isLeftSidebarOpen)
+                          SizedBox(
+                            width: state.leftPaneWidth,
+                            child: _buildQuickAccess(colors),
+                          ),
+                        if (_isLeftSidebarOpen)
+                          _buildVerticalResizer(
+                            onDrag: (delta) {
+                              final next = (state.leftPaneWidth + delta)
+                                  .clamp(180.0, 380.0)
+                                  .toDouble();
+                              state.setLeftPaneWidth(next);
+                              widget.onLeftPaneWidthChanged(next);
+                            },
+                            colors: colors,
+                          ),
+                        Expanded(child: _buildFolderArea(colors, entries)),
+                        if (state.isRightPanelOpen)
+                          _buildVerticalResizer(
+                            onDrag: (delta) {
+                              final next = (state.rightPaneWidth - delta)
+                                  .clamp(220.0, 500.0)
+                                  .toDouble();
+                              state.setRightPaneWidth(next);
+                              widget.onRightPaneWidthChanged(next);
+                            },
+                            colors: colors,
+                          ),
+                        if (state.isRightPanelOpen)
+                          SizedBox(
+                            width: state.rightPaneWidth,
+                            child: _buildRightPanel(colors, entries),
+                          ),
+                      ],
                     ),
-                  ],
+                  ),
                 ],
-              ),
-            );
-          },
-        ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

@@ -191,7 +191,7 @@ extension _HomePageTabStrip on _SharedHomePageState {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onHorizontalDragUpdate: (details) => onDrag(details.delta.dx),
-        child: Container(width: 6, color: colors.divider.withAlpha(140)),
+        child: Container(width: 1, color: colors.divider.withAlpha(160)),
       ),
     );
   }

@@ -19,12 +19,12 @@ class AppText {
   }
 
   String get appTitle => isZh ? 'Fenn 文件管理' : 'Fenn Files';
-  String get settings => 'Settings';
+  String get settings => isZh ? '设置' : 'Settings';
   String get list => isZh ? '列表' : 'List';
   String get grid => isZh ? '网格' : 'Grid';
-  String get preview => 'Preview';
-  String get property => 'Property';
-  String get aiChat => 'AIAgent Chat';
+  String get preview => isZh ? '预览' : 'Preview';
+  String get property => isZh ? '属性' : 'Property';
+  String get aiChat => 'Agent';
   String get folder => isZh ? '文件夹' : 'Folder';
   String get file => isZh ? '文件' : 'File';
   String get name => isZh ? '名称' : 'Name';
@@ -32,7 +32,7 @@ class AppText {
   String get updatedTime => isZh ? '更新时间' : 'Update Time';
   String get size => isZh ? '大小' : 'Size';
   String get open => isZh ? '打开' : 'Open';
-  String get openWith => 'Open with';
+  String get openWith => isZh ? '打开方式' : 'Open with';
   String get chooseApplication => isZh ? '选择应用' : 'Choose Application';
   String get appPathHint =>
       isZh ? '请输入应用路径（例如 /Applications/TextEdit.app）' : 'Enter app path';
@@ -40,18 +40,43 @@ class AppText {
       isZh ? '未找到可打开该文件的应用' : 'No compatible apps found';
   String get openFailed => isZh ? '打开失败' : 'Open failed';
   String get openWithFailed => isZh ? '打开方式失败' : 'Open with failed';
-  String get openInNewTab => isZh ? '新 Tab 打开' : 'Open in New Tab';
-  String get newTab => 'New Tab';
-  String get reopenClosedTab => isZh ? '重新打开已关闭 Tab' : 'Reopen Closed Tab';
-  String get newTabToRight => isZh ? '在右侧新建 Tab' : 'New Tab to the Right';
+  String get openInNewTab => isZh ? '在新标签页打开' : 'Open in New Tab';
+  String get newTab => isZh ? '新建标签页' : 'New Tab';
+  String get reopenClosedTab =>
+      isZh ? '重新打开已关闭标签页' : 'Reopen Closed Tab';
+  String get newTabToRight => isZh ? '在右侧新建标签页' : 'New Tab to the Right';
   String get rename => isZh ? '重命名' : 'Rename';
   String get copy => isZh ? '复制' : 'Copy';
   String get cut => isZh ? '剪切' : 'Cut';
   String get delete => isZh ? '删除' : 'Delete';
+  String get moveToTrashAction => isZh ? '移到回收站' : 'Move to Trash';
+  String get permanentDeleteAction => isZh ? '彻底删除' : 'Delete Permanently';
+  String get moveToTrashTitle => isZh ? '确认移到回收站' : 'Confirm Move to Trash';
+  String get permanentDeleteTitle =>
+      isZh ? '确认彻底删除' : 'Confirm Permanent Delete';
+  String get moveToTrashWarningTitle =>
+      isZh ? '警告：将移到回收站' : 'Warning: Move to Trash';
+  String get permanentDeleteWarningTitle =>
+      isZh ? '警告：不可恢复删除' : 'Warning: Irreversible Delete';
+  String deleteConfirmMessage({
+    required int targetCount,
+    required String sampleName,
+  }) => isZh
+      ? '你将处理 $targetCount 个项目（例如：$sampleName）。请确认继续。'
+      : 'You are about to process $targetCount item(s) (e.g. $sampleName). Confirm to continue.';
+  String moveToTrashWarningMessage({required int targetCount}) => isZh
+      ? '将把 $targetCount 个项目移到回收站。是否继续？'
+      : 'Move $targetCount item(s) to Trash/Recycle Bin. Continue?';
+  String permanentDeleteWarningMessage({required int targetCount}) => isZh
+      ? '将永久删除 $targetCount 个项目，且无法恢复。是否继续？'
+      : 'Permanently delete $targetCount item(s). This cannot be undone. Continue?';
+  String get deleteFailed => isZh ? '删除失败' : 'Delete failed';
+  String get deletePermanentFailed =>
+      isZh ? '彻底删除失败' : 'Permanent delete failed';
   String get close => isZh ? '关闭' : 'Close';
-  String get closeOtherTabs => isZh ? '关闭其他 Tab' : 'Close Other Tabs';
+  String get closeOtherTabs => isZh ? '关闭其他标签页' : 'Close Other Tabs';
   String get closeTabsToTheRight =>
-      isZh ? '关闭右侧 Tab' : 'Close Tabs to the Right';
+      isZh ? '关闭右侧标签页' : 'Close Tabs to the Right';
   String get newFolder => isZh ? '新文件夹' : 'New Folder';
   String get menu => isZh ? '菜单' : 'Menu';
   String get language => isZh ? '语言' : 'Language';
@@ -63,19 +88,18 @@ class AppText {
   String get darkMode => isZh ? '深色模式' : 'Dark';
   String get placeholderPreview =>
       isZh ? 'Preview 面板待实现' : 'Preview panel placeholder';
-  String get placeholderAi =>
-      isZh ? 'AIAgent Chat 面板待实现' : 'AIAgent Chat panel placeholder';
+  String get placeholderAi => isZh ? 'Agent 面板待实现' : 'Agent panel placeholder';
   String get emptyFolder => isZh ? '当前文件夹为空' : 'Folder is empty';
   String get invalidPath => isZh ? '地址无效或不可访问' : 'Path is invalid';
   String get createFolderHint => isZh ? '请输入文件夹名称' : 'Enter folder name';
   String get renameHint => isZh ? '请输入新名称' : 'Enter new name';
   String get cancel => isZh ? '取消' : 'Cancel';
   String get confirm => isZh ? '确认' : 'Confirm';
-  String get openedNewTab => isZh ? '已在新 Tab 打开' : 'Opened in new tab';
+  String get openedNewTab => isZh ? '已在新标签页打开' : 'Opened in new tab';
   String get operationDone => isZh ? '操作完成' : 'Done';
   String get filter => isZh ? '过滤' : 'Filter';
   String get showHidden => isZh ? '显示隐藏项' : 'Show hidden items';
-  String get moreTabs => 'More Tabs';
+  String get moreTabs => isZh ? '更多标签页' : 'More Tabs';
   String get favorite => isZh ? '收藏' : 'Favorite';
   String get volume => isZh ? '卷' : 'Volume';
   String get addFavorite => isZh ? '收藏' : 'Add to Favorite';
@@ -91,4 +115,59 @@ class AppText {
       isZh ? '选择界面显示语言' : 'Choose interface language';
   String get themeChoiceHint =>
       isZh ? '选择浅色或深色模式' : 'Choose light or dark mode';
+
+  String get agentSidebarTitle => isZh ? 'Fenn 助手' : 'Fenn Agent';
+  String get agentClearTooltip => isZh ? '清空会话' : 'Clear chat';
+  String get agentMoreTooltip => isZh ? '更多操作' : 'More actions';
+  String get agentLogout => isZh ? '退出登录' : 'Logout';
+  String get agentUntitledFile => isZh ? '未命名文件' : 'Untitled file';
+  String get agentHintFallback => isZh
+      ? '你可以让我帮你搜索文件、整理目录或执行工具操作。'
+      : 'I can help search files and run workspace tools.';
+  List<String> get agentHints => isZh
+      ? const <String>[
+          '帮我找最近 7 天修改过的 PDF',
+          '在当前目录搜索名字包含 report 的文件',
+          '列出最大的 20 个文件',
+          '按类型统计这个文件夹内容',
+        ]
+      : const <String>[
+          'Find PDFs modified in the last 7 days',
+          'Search this folder for names containing report',
+          'List the 20 largest files',
+          'Summarize this folder by file type',
+        ];
+  String get agentAccept => isZh ? '允许' : 'Allow';
+  String get agentAlwaysAccept => isZh ? '始终允许' : 'Always allow';
+  String get agentReject => isZh ? '拒绝' : 'Reject';
+  String get agentApprovalGeneric =>
+      isZh ? '需要你确认此操作' : 'This action needs your approval';
+  String get agentOsTitle => isZh ? 'AgentOS 配置' : 'AgentOS';
+  String get agentOsBaseUrl => isZh ? '服务地址' : 'Base URL';
+  String get agentOsBundleId => 'Bundle ID';
+  String get agentOsAgentId => 'Agent ID';
+  String get agentOsTest => isZh ? '测试连接' : 'Test connection';
+  String get agentOsConfirm => isZh ? '确认' : 'Confirm';
+  String get agentOsConnectPrompt =>
+      isZh ? '请先配置并确认 AgentOS 连接。' : 'Configure and confirm AgentOS first.';
+  String get agentOsChecking => isZh ? '正在检查连接状态...' : 'Checking connection...';
+  String get agentNewSessionLabel => isZh ? '新会话' : 'New session';
+  String get agentProcessingLabel => isZh ? '处理中' : 'Processing';
+  String get agentStopTaskLabel => isZh ? '停止任务' : 'Stop task';
+  String get agentStoppingLabel => isZh ? '正在停止' : 'Stopping';
+  String get agentStoppedLabel => isZh ? '已停止' : 'Stopped';
+  String get agentCloseQuoteTooltip => isZh ? '关闭引用' : 'Close quote';
+  String get agentApprovalFunctionTemplate =>
+      isZh ? '需要批准函数 {functionName}' : 'Approve function {functionName}';
+  String get agentApprovalFunctionWithPurposeTemplate => isZh
+      ? '需要批准函数 {functionName}（用途：{purpose}）'
+      : 'Approve function {functionName} ({purpose})';
+  String get agentApprovalGenericWithPurposeTemplate =>
+      isZh ? '需要批准：{purpose}' : 'Needs approval: {purpose}';
+  String get agentOsConnectedTemplate =>
+      isZh ? '已连接：{detail}' : 'Connected: {detail}';
+  String get agentOsConnectionFailedTemplate =>
+      isZh ? '连接失败：{message}' : 'Connection failed: {message}';
+  String get agentStopFailedTemplate =>
+      isZh ? '停止失败：{error}' : 'Failed to stop: {error}';
 }

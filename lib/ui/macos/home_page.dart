@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:chatkit_dart/chatkit_dart.dart';
 
 import '../../l10n/app_text.dart';
 import '../../models/enums.dart';
@@ -25,6 +26,10 @@ class MacosHomePage extends StatelessWidget {
     required this.onFavoriteSectionCollapsedChanged,
     required this.initialDefaultFolderPath,
     required this.onDefaultFolderPathChanged,
+    required this.agentConfig,
+    required this.agentRuntime,
+    required this.onAgentConfigSaved,
+    required this.onAgentLogout,
   });
 
   final ExplorerState state;
@@ -44,6 +49,10 @@ class MacosHomePage extends StatelessWidget {
   final ValueChanged<bool> onFavoriteSectionCollapsedChanged;
   final String initialDefaultFolderPath;
   final ValueChanged<String> onDefaultFolderPathChanged;
+  final AgentOsConfig agentConfig;
+  final ChatKitRuntime agentRuntime;
+  final Future<void> Function(AgentOsConfig) onAgentConfigSaved;
+  final Future<void> Function() onAgentLogout;
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +76,10 @@ class MacosHomePage extends StatelessWidget {
       onFavoriteSectionCollapsedChanged: onFavoriteSectionCollapsedChanged,
       initialDefaultFolderPath: initialDefaultFolderPath,
       onDefaultFolderPathChanged: onDefaultFolderPathChanged,
+      agentConfig: agentConfig,
+      agentRuntime: agentRuntime,
+      onAgentConfigSaved: onAgentConfigSaved,
+      onAgentLogout: onAgentLogout,
     );
   }
 }

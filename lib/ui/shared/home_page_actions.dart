@@ -518,6 +518,9 @@ extension _HomePageActions on _SharedHomePageState {
         if (!isMultiSelection && !entry.isDirectory)
           _buildOpenWithMenuItem(path: entry.path, label: t.openWith),
         if (!isMultiSelection) const PopupMenuDivider(height: 8),
+        if (!isMultiSelection)
+          _menuItem('preview', t.preview, shortcut: 'Space'),
+        if (!isMultiSelection) const PopupMenuDivider(height: 8),
         if (!isMultiSelection && entry.isDirectory)
           _menuItem('favorite', t.addFavorite),
         if (!isMultiSelection && entry.isDirectory)
@@ -543,6 +546,9 @@ extension _HomePageActions on _SharedHomePageState {
       case 'open':
         await _openEntry(entry.path);
         break;
+      case 'preview':
+        _openPreviewForSelection();
+        break;
       case 'openWith':
         await _showOpenWithSubmenu(
           globalPosition: details.globalPosition,
@@ -565,11 +571,11 @@ extension _HomePageActions on _SharedHomePageState {
         widget.state.setClipboard(selectedPaths, ClipboardAction.cut);
         break;
       case 'delete':
-        if (isMultiSelection) {
-          await widget.state.deletePaths(selectedPaths);
-        } else {
-          await widget.state.deleteEntry(entry);
-        }
+        await _performDelete(
+          paths: selectedPaths,
+          permanent: false,
+          sampleName: entry.name,
+        );
         break;
       case 'property':
         widget.state.openProperty(entry.path);
@@ -612,6 +618,105 @@ extension _HomePageActions on _SharedHomePageState {
 
   Future<void> _renameEntry(FsEntry entry) async {
     _startInlineRename(entry);
+  }
+
+  Future<void> _performDelete({
+    required List<String> paths,
+    required bool permanent,
+    required String sampleName,
+  }) async {
+    if (paths.isEmpty || !mounted) {
+      return;
+    }
+    final targetCount = paths.toSet().length;
+    if (!permanent) {
+      try {
+        await widget.state.deletePaths(paths);
+      } catch (_) {
+        _showSnack(widget.text.deleteFailed);
+      }
+      return;
+    }
+
+    final confirmed = await _showDeleteConfirmDialog(
+      permanent: permanent,
+      targetCount: targetCount,
+      sampleName: sampleName,
+      secondStep: false,
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    final warningConfirmed = await _showDeleteConfirmDialog(
+      permanent: permanent,
+      targetCount: targetCount,
+      sampleName: sampleName,
+      secondStep: true,
+    );
+    if (warningConfirmed != true || !mounted) {
+      return;
+    }
+
+    try {
+      if (permanent) {
+        await widget.state.permanentlyDeletePaths(paths);
+      } else {
+        await widget.state.deletePaths(paths);
+      }
+    } catch (_) {
+      _showSnack(
+        permanent
+            ? widget.text.deletePermanentFailed
+            : widget.text.deleteFailed,
+      );
+    }
+  }
+
+  Future<bool?> _showDeleteConfirmDialog({
+    required bool permanent,
+    required int targetCount,
+    required String sampleName,
+    required bool secondStep,
+  }) {
+    final t = widget.text;
+    final title = permanent
+        ? (secondStep ? t.permanentDeleteWarningTitle : t.permanentDeleteTitle)
+        : (secondStep ? t.moveToTrashWarningTitle : t.moveToTrashTitle);
+    final content = secondStep
+        ? (permanent
+              ? t.permanentDeleteWarningMessage(targetCount: targetCount)
+              : t.moveToTrashWarningMessage(targetCount: targetCount))
+        : t.deleteConfirmMessage(
+            targetCount: targetCount,
+            sampleName: sampleName,
+          );
+    final confirmLabel = permanent
+        ? t.permanentDeleteAction
+        : t.moveToTrashAction;
+    final actionColor = Theme.of(context).colorScheme.error;
+
+    return showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text(title),
+          content: Text(content),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(t.cancel),
+            ),
+            FilledButton(
+              style: secondStep
+                  ? FilledButton.styleFrom(backgroundColor: actionColor)
+                  : null,
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(confirmLabel),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Future<void> _createFolder() async {
@@ -1012,6 +1117,17 @@ extension _HomePageActions on _SharedHomePageState {
     state.openPanelTab(SidePanelTab.preview);
   }
 
+  void _openPreviewForSelection() {
+    final selectedPath = _singleSelectedPath();
+    if (selectedPath == null) {
+      return;
+    }
+    _update(() {
+      _previewTargetPath = selectedPath;
+    });
+    widget.state.openPanelTab(SidePanelTab.preview);
+  }
+
   KeyEventResult _handleKeyboardEvent(KeyEvent event, List<FsEntry> entries) {
     final state = widget.state;
     final isKeyDown = event is KeyDownEvent;
@@ -1038,6 +1154,27 @@ extension _HomePageActions on _SharedHomePageState {
 
     if (event.logicalKey == LogicalKeyboardKey.space && allowSingleActionOnly) {
       _togglePreviewBySpace();
+      return KeyEventResult.handled;
+    }
+
+    if (event.logicalKey == LogicalKeyboardKey.delete &&
+        allowSingleActionOnly) {
+      final selectedPaths = _selectedEntryPaths.toList();
+      if (selectedPaths.isEmpty) {
+        return KeyEventResult.handled;
+      }
+      final firstSelectedPath = selectedPaths.first;
+      final sampleName =
+          _findEntryByPath(firstSelectedPath)?.name ??
+          widget.state.folderName(firstSelectedPath);
+      final permanent = HardwareKeyboard.instance.isShiftPressed;
+      unawaited(
+        _performDelete(
+          paths: selectedPaths,
+          permanent: permanent,
+          sampleName: sampleName,
+        ),
+      );
       return KeyEventResult.handled;
     }
 
@@ -1084,7 +1221,57 @@ extension _HomePageActions on _SharedHomePageState {
       return KeyEventResult.handled;
     }
 
+    if (allowSingleActionOnly && _handleTypeAheadSelection(event, entries)) {
+      return KeyEventResult.handled;
+    }
+
     return KeyEventResult.ignored;
+  }
+
+  bool _handleTypeAheadSelection(KeyEvent event, List<FsEntry> entries) {
+    final char = event.character;
+    if (char == null || char.isEmpty) {
+      return false;
+    }
+    if (HardwareKeyboard.instance.isMetaPressed ||
+        HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isAltPressed) {
+      return false;
+    }
+    if (char.trim().isEmpty) {
+      return false;
+    }
+
+    final orderedEntries = _orderedEntriesForKeyboard(entries);
+    if (orderedEntries.isEmpty) {
+      _clearTypeAheadBuffer();
+      return false;
+    }
+
+    _typeAheadBuffer += char.toLowerCase();
+    _typeAheadClearTimer?.cancel();
+    _typeAheadClearTimer = Timer(const Duration(seconds: 1), () {
+      _typeAheadBuffer = '';
+      _typeAheadClearTimer = null;
+    });
+
+    final targetIndex = orderedEntries.indexWhere(
+      (entry) => entry.name.toLowerCase().startsWith(_typeAheadBuffer),
+    );
+    if (targetIndex == -1) {
+      return true;
+    }
+
+    final targetPath = orderedEntries[targetIndex].path;
+    _update(() {
+      _selectedEntryPaths
+        ..clear()
+        ..add(targetPath);
+      _selectionAnchorPath = targetPath;
+      _previewTargetPath = targetPath;
+    });
+    _ensureSelectionVisible(index: targetIndex);
+    return true;
   }
 
   bool _isRenameShortcut(KeyEvent event) {

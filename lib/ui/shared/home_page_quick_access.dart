@@ -10,7 +10,6 @@ extension _HomePageQuickAccess on _SharedHomePageState {
     return Container(
       decoration: BoxDecoration(
         color: colors.sidebar,
-        border: Border(right: BorderSide(color: colors.divider)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

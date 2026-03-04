@@ -181,7 +181,6 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
     return Container(
       decoration: BoxDecoration(
         color: colors.sidebar,
-        border: Border(left: BorderSide(color: colors.divider)),
       ),
       child: Column(
         children: [
@@ -204,11 +203,12 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
           Expanded(
             child: switch (state.activeRightTab) {
               SidePanelTab.preview => _buildPreviewPanel(colors),
-              SidePanelTab.aiChat => Center(
-                child: Text(
-                  widget.text.placeholderAi,
-                  style: TextStyle(color: colors.subtleText),
-                ),
+              SidePanelTab.aiChat => AgentChatPanel(
+                text: widget.text,
+                config: widget.agentConfig,
+                runtime: widget.agentRuntime,
+                onConfigSaved: widget.onAgentConfigSaved,
+                onLogout: widget.onAgentLogout,
               ),
               SidePanelTab.property => _buildPropertyPanel(colors, entries),
             },
