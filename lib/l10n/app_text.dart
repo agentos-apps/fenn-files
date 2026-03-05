@@ -79,6 +79,7 @@ class AppText {
       isZh ? '关闭右侧标签页' : 'Close Tabs to the Right';
   String get newFolder => isZh ? '新文件夹' : 'New Folder';
   String get menu => isZh ? '菜单' : 'Menu';
+  String get system => isZh ? '系统' : 'System';
   String get language => isZh ? '语言' : 'Language';
   String get theme => isZh ? '主题' : 'Theme';
   String get followSystem => isZh ? '跟随系统' : 'System';

@@ -16,7 +16,7 @@ extension _HomePageQuickAccess on _SharedHomePageState {
         children: [
           _buildSectionHeader(
             colors: colors,
-            title: 'System',
+            title: widget.text.system,
             collapsed: _isFolderSectionCollapsed,
             onTap: _toggleFolderSectionCollapsed,
           ),
