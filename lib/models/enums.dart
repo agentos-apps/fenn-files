@@ -4,6 +4,8 @@ enum AppLanguageChoice { system, zh, en }
 
 enum FolderViewMode { list, grid }
 
+enum FolderListSortColumn { name, createdTime, updatedTime, size }
+
 enum SidePanelTab { preview, property, aiChat }
 
 enum ExplorerTabKind { folder, settings }

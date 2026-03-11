@@ -4,12 +4,14 @@ import 'dart:io';
 import 'package:chatkit_dart/chatkit_dart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter/services.dart';
 
 import 'agent/fenn_files_tool.dart';
 import 'l10n/app_text.dart';
 import 'models/enums.dart';
 import 'persistence/fenn_db/fenn_database.dart';
 import 'persistence/settings_store.dart';
+import 'services/file_open_service.dart';
 import 'state/explorer_state.dart';
 import 'ui/macos/home_page.dart';
 import 'ui/shared/theme/blue_biz_colors.dart';
@@ -25,6 +27,20 @@ class FennFilesApp extends StatefulWidget {
 }
 
 class _FennFilesAppState extends State<FennFilesApp> {
+  static const Set<String> _agentApprovalFunctionNames = <String>{
+    'mkdir',
+    'open_file',
+    'open_with',
+    'open_in_terminal',
+    'cp',
+    'mv',
+    'rm',
+    'cp_many',
+    'mv_many',
+    'rm_many',
+  };
+  static const MethodChannel _appChannel = MethodChannel('fenn_files/app');
+
   late AppThemeChoice _themeChoice;
   late AppLanguageChoice _languageChoice;
   late ExplorerState _explorerState;
@@ -57,13 +73,39 @@ class _FennFilesAppState extends State<FennFilesApp> {
       baseUrl: AgentOsConfig.defaultBaseUrl,
       bundleId: 'com.litevar.fennFiles',
     );
-    _fennFilesTool = FennFilesTool();
+    _fennFilesTool = FennFilesTool(
+      initialCwd: _explorerState.activeTab.currentPath,
+      onFilesChanged: _explorerState.loadEntriesForActiveTab,
+      onOpenPath: _handleToolOpenPath,
+    );
     _agentRuntime = ChatKitRuntime(
       config: _agentConfig,
       tool: _fennFilesTool,
       capability: _buildAgentCapability(),
+      approvalFunctionNames: _agentApprovalFunctionNames,
     );
+    _explorerState.addListener(_syncAgentToolCwd);
+    if (Platform.isMacOS) {
+      _appChannel.setMethodCallHandler(_handleAppMethodCall);
+    }
     unawaited(_agentRuntime.start());
+  }
+
+  Future<void> _handleAppMethodCall(MethodCall call) async {
+    switch (call.method) {
+      case 'openSettings':
+        _explorerState.openSettingsTab(_currentText().settings);
+        break;
+      default:
+        throw MissingPluginException('No handler for ${call.method}');
+    }
+  }
+
+  AppText _currentText() {
+    return AppText(
+      languageChoice: _languageChoice,
+      systemLocale: WidgetsBinding.instance.platformDispatcher.locale,
+    );
   }
 
   String _userHomePath() {
@@ -188,12 +230,43 @@ class _FennFilesAppState extends State<FennFilesApp> {
     widget.settingsStore.saveDefaultFolderPath(path);
   }
 
+  void _syncAgentToolCwd() {
+    if (!_explorerState.isFolderTab) {
+      return;
+    }
+    _fennFilesTool.setWorkingDirectory(_explorerState.activeTab.currentPath);
+  }
+
+  Future<bool> _handleToolOpenPath(String path) async {
+    return FileOpenService.openPathForTool(
+      path: path,
+      openDirectoryInApp: _explorerState.openFolderInNewTab,
+    );
+  }
+
   Capability _buildAgentCapability() {
     return Capability(
       systemPrompt:
           'You are the fenn-files assistant for local file management.\n'
           'Use fenn-files tool functions when possible instead of guessing.\n'
-          'Currently available core function: search_files_indexed.\n'
+          'Available file navigation functions: pwd, cd, ls, tree, file_stat.\n'
+          'Available file content/search functions: read_file, find, glob.\n'
+          'Use pwd/cd to track the tool working directory when the user navigates.\n'
+          'Use ls/tree to inspect directory contents before making claims about files.\n'
+          'Use file_stat to verify metadata for a specific path.\n'
+          'Use read_file only after locating a concrete file path.\n'
+          'Use find or glob to recursively discover candidate files under the current folder.\n'
+          'For ls/find/glob results, prefer relative_path when presenting paths to the user, and only request absolute_path=true when absolute paths are necessary.\n'
+          'Use mkdir to create folders.\n'
+          'Use open_file to open a file or folder with the system default app when the user asks to open it.\n'
+          'Use list_open_with_apps to discover available apps and the default app before calling open_with.\n'
+          'Use open_with to open a file or folder with a specific app path.\n'
+          'Use open_in_terminal to open a directory in Terminal when the user asks for that.\n'
+          'Use cp/cp_many to copy files or folders, mv/mv_many to move or rename them, and rm/rm_many to move them to trash.\n'
+          'When calling ls with sort_by=size or sort_by=time, prefer all=true so returned entries include bytes/time metadata.\n'
+          'Treat rm as non-permanent trashing, not irreversible deletion.\n'
+          'All write operations require user approval before execution.\n'
+          'Available indexed search function: search_files_indexed.\n'
           'When searching files, call search_files_indexed with folder_path and relevant filters.\n'
           'Prefer precise filters (name_contains, ext, is_directory, size, mtime) and paginate with limit/offset.\n'
           'If the tool returns no results, state that clearly and suggest broader filters.\n'
@@ -218,6 +291,10 @@ class _FennFilesAppState extends State<FennFilesApp> {
 
   @override
   void dispose() {
+    if (Platform.isMacOS) {
+      _appChannel.setMethodCallHandler(null);
+    }
+    _explorerState.removeListener(_syncAgentToolCwd);
     unawaited(FennDatabaseManager.instance.dispose());
     unawaited(_agentRuntime.dispose());
     unawaited(_fennFilesTool.dispose());

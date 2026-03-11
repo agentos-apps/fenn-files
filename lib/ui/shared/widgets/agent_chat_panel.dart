@@ -34,6 +34,18 @@ class AgentChatPanel extends StatelessWidget {
       runtime: runtime,
       onConfigSaved: onConfigSaved,
       onLogout: onLogout,
+      approvalFunctionNames: const <String>{
+        'mkdir',
+        'open_file',
+        'open_with',
+        'open_in_terminal',
+        'cp',
+        'mv',
+        'rm',
+        'cp_many',
+        'mv_many',
+        'rm_many',
+      },
       theme: AgentSidebarThemeData(
         colors: AgentSidebarColors(
           sidebar: colors.sidebar,

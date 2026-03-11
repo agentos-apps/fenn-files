@@ -33,21 +33,26 @@ class AppText {
   String get size => isZh ? '大小' : 'Size';
   String get open => isZh ? '打开' : 'Open';
   String get openWith => isZh ? '打开方式' : 'Open with';
+  String get openInTerminal => isZh ? '在终端中打开' : 'Open in Terminal';
   String get chooseApplication => isZh ? '选择应用' : 'Choose Application';
   String get appPathHint =>
       isZh ? '请输入应用路径（例如 /Applications/TextEdit.app）' : 'Enter app path';
   String get noCompatibleApps =>
       isZh ? '未找到可打开该文件的应用' : 'No compatible apps found';
+  String get noTerminalApps => isZh ? '未找到可用的终端应用' : 'No terminal apps found';
   String get openFailed => isZh ? '打开失败' : 'Open failed';
   String get openWithFailed => isZh ? '打开方式失败' : 'Open with failed';
+  String get openInTerminalFailed =>
+      isZh ? '在终端中打开失败' : 'Open in Terminal failed';
   String get openInNewTab => isZh ? '在新标签页打开' : 'Open in New Tab';
   String get newTab => isZh ? '新建标签页' : 'New Tab';
-  String get reopenClosedTab =>
-      isZh ? '重新打开已关闭标签页' : 'Reopen Closed Tab';
+  String get reopenClosedTab => isZh ? '重新打开已关闭标签页' : 'Reopen Closed Tab';
   String get newTabToRight => isZh ? '在右侧新建标签页' : 'New Tab to the Right';
   String get rename => isZh ? '重命名' : 'Rename';
   String get copy => isZh ? '复制' : 'Copy';
   String get cut => isZh ? '剪切' : 'Cut';
+  String get paste => isZh ? '粘贴' : 'Paste';
+  String get undo => isZh ? '撤销' : 'Undo';
   String get delete => isZh ? '删除' : 'Delete';
   String get moveToTrashAction => isZh ? '移到回收站' : 'Move to Trash';
   String get permanentDeleteAction => isZh ? '彻底删除' : 'Delete Permanently';
@@ -71,6 +76,8 @@ class AppText {
       ? '将永久删除 $targetCount 个项目，且无法恢复。是否继续？'
       : 'Permanently delete $targetCount item(s). This cannot be undone. Continue?';
   String get deleteFailed => isZh ? '删除失败' : 'Delete failed';
+  String get undoFailed => isZh ? '撤销失败' : 'Undo failed';
+  String get nothingToUndo => isZh ? '没有可撤销的操作' : 'Nothing to undo';
   String get deletePermanentFailed =>
       isZh ? '彻底删除失败' : 'Permanent delete failed';
   String get close => isZh ? '关闭' : 'Close';

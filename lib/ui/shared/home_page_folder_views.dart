@@ -102,10 +102,10 @@ extension _HomePageFolderViews on _SharedHomePageState {
 
         Widget headerCell({
           required String label,
-          required _ListSortColumn column,
+          required FolderListSortColumn column,
           required double width,
         }) {
-          final selected = _sortColumn == column;
+          final selected = widget.state.activeTab.listSortColumn == column;
           return SizedBox(
             width: width,
             child: InkWell(
@@ -129,7 +129,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
                     ),
                   ),
                   Icon(
-                    _sortAscending
+                    widget.state.activeTab.listSortAscending
                         ? CupertinoIcons.chevron_up
                         : CupertinoIcons.chevron_down,
                     size: 10,
@@ -157,25 +157,25 @@ extension _HomePageFolderViews on _SharedHomePageState {
                 children: [
                   headerCell(
                     label: widget.text.name,
-                    column: _ListSortColumn.name,
+                    column: FolderListSortColumn.name,
                     width: colWidths[0],
                   ),
                   separator(0),
                   headerCell(
                     label: widget.text.createdTime,
-                    column: _ListSortColumn.createdTime,
+                    column: FolderListSortColumn.createdTime,
                     width: colWidths[1],
                   ),
                   separator(1),
                   headerCell(
                     label: widget.text.updatedTime,
-                    column: _ListSortColumn.updatedTime,
+                    column: FolderListSortColumn.updatedTime,
                     width: colWidths[2],
                   ),
                   separator(2),
                   headerCell(
                     label: widget.text.size,
-                    column: _ListSortColumn.size,
+                    column: FolderListSortColumn.size,
                     width: colWidths[3],
                   ),
                 ],
@@ -301,6 +301,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
     required BlueBizColors colors,
     bool dragHover = false,
   }) {
+    final nameColor = _entryNameColor(colors, entry.path);
     return Container(
       height: 34,
       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -339,7 +340,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w400,
-                            color: colors.fileNameText,
+                            color: nameColor,
                           ),
                         )
                       : _EllipsisTooltipText(
@@ -347,7 +348,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w400,
-                            color: colors.fileNameText,
+                            color: nameColor,
                           ),
                         ),
                 ),
@@ -470,6 +471,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
                 itemBuilder: (context, index) {
                   final entry = entries[index];
                   final selected = _selectedEntryPaths.contains(entry.path);
+                  final nameColor = _entryNameColor(colors, entry.path);
                   return Listener(
                     onPointerDown: (event) {
                       if ((event.buttons & 1) == 0) {
@@ -545,7 +547,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
                               child: _renamingEntryPath == entry.path
                                   ? _buildInlineRenameField(
                                       style: TextStyle(
-                                        color: colors.fileNameText,
+                                        color: nameColor,
                                         fontWeight: FontWeight.w400,
                                         fontSize: 14,
                                       ),
@@ -553,7 +555,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
                                   : _EllipsisTooltipText(
                                       entry.name,
                                       style: TextStyle(
-                                        color: colors.fileNameText,
+                                        color: nameColor,
                                         fontWeight: FontWeight.w400,
                                         fontSize: 14,
                                       ),

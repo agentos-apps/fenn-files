@@ -71,3 +71,36 @@ For Windows/Linux, use the corresponding target device:
 flutter run -d windows
 flutter run -d linux
 ```
+
+## Build
+
+Build a macOS release app:
+
+```bash
+flutter build macos --release
+```
+
+The app bundle will be generated under:
+
+```text
+build/macos/Build/Products/Release/
+```
+
+## Package DMG
+
+After building the macOS release app, create a DMG installer with:
+
+```bash
+bash tool/build_dmg.sh
+```
+
+The script packages the release app bundle into a versioned DMG named like:
+
+```text
+build/FennFiles-installer-<version>.dmg
+```
+
+Notes:
+- This packaging step is for macOS only.
+- The script expects `flutter build macos --release` to have completed first.
+- The version is read from `pubspec.yaml`.

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -207,19 +208,113 @@ class FennDatabase {
   final FennDriftDatabase _db;
 
   static const String fennDirName = '.fenn';
+  static const String _fallbackRootDirName = 'folders';
 
   static Future<FennDatabase> openForFolder(String folderPath) async {
-    final fennDir = Directory(
-      '$folderPath${Platform.pathSeparator}$fennDirName',
+    final fennDir = metadataDirectoryForFolder(
+      folderPath,
+      createIfMissing: true,
     );
-    if (!fennDir.existsSync()) {
-      fennDir.createSync(recursive: true);
-    }
     final dbPath = '${fennDir.path}${Platform.pathSeparator}fenn.db';
     final db = FennDriftDatabase(folderPath: folderPath, dbPath: dbPath);
     await db.customSelect('SELECT 1;').get();
     await db._upsertMeta('schema_version', '1');
     return FennDatabase._(folderPath, dbPath, db);
+  }
+
+  static Directory metadataDirectoryForFolder(
+    String folderPath, {
+    bool createIfMissing = false,
+  }) {
+    final localDir = Directory(_localMetadataDirectoryPath(folderPath));
+    if (_ensureDirectory(localDir, createIfMissing: createIfMissing)) {
+      return localDir;
+    }
+
+    final fallbackDir = Directory(_fallbackMetadataDirectoryPath(folderPath));
+    if (_ensureDirectory(fallbackDir, createIfMissing: createIfMissing)) {
+      return fallbackDir;
+    }
+
+    return localDir;
+  }
+
+  static String localMetadataDirectoryPath(String folderPath) {
+    return _localMetadataDirectoryPath(folderPath);
+  }
+
+  static String fallbackMetadataDirectoryPath(String folderPath) {
+    return _fallbackMetadataDirectoryPath(folderPath);
+  }
+
+  static bool _ensureDirectory(
+    Directory directory, {
+    required bool createIfMissing,
+  }) {
+    try {
+      if (directory.existsSync()) {
+        return true;
+      }
+      if (!createIfMissing) {
+        return false;
+      }
+      directory.createSync(recursive: true);
+      return true;
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  static String _localMetadataDirectoryPath(String folderPath) {
+    return '$folderPath${Platform.pathSeparator}$fennDirName';
+  }
+
+  static String _fallbackMetadataDirectoryPath(String folderPath) {
+    final encodedPath = base64Url.encode(utf8.encode(folderPath));
+    final root = _fallbackMetadataRootPath();
+    return '$root${Platform.pathSeparator}$encodedPath';
+  }
+
+  static String _fallbackMetadataRootPath() {
+    final home = _userHomePath();
+    return '$home${Platform.pathSeparator}$fennDirName'
+        '${Platform.pathSeparator}$_fallbackRootDirName';
+  }
+
+  static String _userHomePath() {
+    if (Platform.isWindows) {
+      final userProfile = Platform.environment['USERPROFILE'];
+      if (userProfile != null && userProfile.isNotEmpty) {
+        return userProfile;
+      }
+      final drive = Platform.environment['HOMEDRIVE'] ?? '';
+      final path = Platform.environment['HOMEPATH'] ?? '';
+      final fallback = '$drive$path';
+      if (fallback.isNotEmpty) {
+        return fallback;
+      }
+    }
+
+    final home = Platform.environment['HOME'];
+    if (home != null && home.isNotEmpty) {
+      if (Platform.isMacOS &&
+          home.contains('/Library/Containers/') &&
+          home.contains('/Data')) {
+        final user =
+            Platform.environment['LOGNAME'] ??
+            Platform.environment['USER'] ??
+            Platform.environment['USERNAME'];
+        if (user != null && user.isNotEmpty) {
+          final realHome = '/Users/$user';
+          if (Directory(realHome).existsSync()) {
+            return realHome;
+          }
+        }
+      }
+      return home;
+    }
+
+    return Directory.current.path;
   }
 
   Future<void> syncFileIndexIncremental(List<FileIndexRow> rows) async {

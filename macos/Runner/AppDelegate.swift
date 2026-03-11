@@ -3,8 +3,23 @@ import FlutterMacOS
 
 @main
 class AppDelegate: FlutterAppDelegate {
+  @IBAction func showSettings(_ sender: Any?) {
+    guard
+      let flutterViewController = mainFlutterWindow?.contentViewController as? FlutterViewController
+    else {
+      return
+    }
+
+    let channel = FlutterMethodChannel(
+      name: "fenn_files/app",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    channel.invokeMethod("openSettings", arguments: nil)
+    NSApp.activate(ignoringOtherApps: true)
+    mainFlutterWindow?.makeKeyAndOrderFront(nil)
+  }
+
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-    return true
+    return false
   }
 
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {

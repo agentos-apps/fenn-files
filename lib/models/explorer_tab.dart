@@ -7,7 +7,9 @@ class ExplorerTab {
       history = <String>[path],
       historyIndex = 0,
       filter = '',
-      viewMode = FolderViewMode.list;
+      viewMode = FolderViewMode.list,
+      listSortColumn = FolderListSortColumn.name,
+      listSortAscending = true;
 
   ExplorerTab.settings({required this.title})
     : id = 'settings',
@@ -15,7 +17,9 @@ class ExplorerTab {
       history = const <String>[],
       historyIndex = 0,
       filter = '',
-      viewMode = FolderViewMode.list;
+      viewMode = FolderViewMode.list,
+      listSortColumn = FolderListSortColumn.name,
+      listSortAscending = true;
 
   final String id;
   final ExplorerTabKind kind;
@@ -24,6 +28,8 @@ class ExplorerTab {
   int historyIndex;
   String filter;
   FolderViewMode viewMode;
+  FolderListSortColumn listSortColumn;
+  bool listSortAscending;
 
   String get currentPath {
     if (history.isEmpty) {

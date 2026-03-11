@@ -1,38 +1,150 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:opentool_dart/opentool_client.dart';
 
 import '../persistence/fenn_db/fenn_database.dart';
+import '../services/file_open_service.dart';
 import '../services/indexing/index_query_service.dart';
 
 class FennFilesTool implements Tool {
+  FennFilesTool({
+    String? initialCwd,
+    Future<void> Function()? onFilesChanged,
+    Future<bool> Function(String path)? onOpenPath,
+    Future<List<OpenWithApp>> Function(String path)? onListOpenWithApps,
+    Future<bool> Function({required String path, required String appPath})?
+    onOpenWithPath,
+    Future<bool> Function({
+      required String directoryPath,
+      required String appPath,
+    })?
+    onOpenDirectoryInTerminal,
+  }) : _cwd = initialCwd,
+       _onFilesChanged = onFilesChanged,
+       _onOpenPath = onOpenPath ?? FileOpenService.open,
+       _onListOpenWithApps =
+           onListOpenWithApps ?? FileOpenService.listOpenWithApps,
+       _onOpenWithPath = onOpenWithPath ?? FileOpenService.openWith,
+       _onOpenDirectoryInTerminal =
+           onOpenDirectoryInTerminal ?? FileOpenService.openDirectoryInTerminal;
+
   static const String _opentoolVersion = '1.0.0';
   static const String _toolVersion = '0.1.0';
   static const String _toolTitle = 'fenn-files tool';
   static const String _toolDescription =
       'Tool surface for fenn-files. Provides indexed file lookup.';
 
+  static const String _pwdName = 'pwd';
+  static const String _cdName = 'cd';
+  static const String _lsName = 'ls';
+  static const String _treeName = 'tree';
+  static const String _mkdirName = 'mkdir';
+  static const String _readFileName = 'read_file';
+  static const String _findName = 'find';
+  static const String _globName = 'glob';
+  static const String _fileStatName = 'file_stat';
+  static const String _openFileName = 'open_file';
+  static const String _listOpenWithAppsName = 'list_open_with_apps';
+  static const String _openWithName = 'open_with';
+  static const String _openInTerminalName = 'open_in_terminal';
+  static const String _defaultMacOsTerminalAppPath =
+      '/Applications/Utilities/Terminal.app';
+  static const String _cpName = 'cp';
+  static const String _mvName = 'mv';
+  static const String _rmName = 'rm';
+  static const String _cpManyName = 'cp_many';
+  static const String _mvManyName = 'mv_many';
+  static const String _rmManyName = 'rm_many';
   static const String _searchFilesIndexedName = 'search_files_indexed';
-  static const String _notImplementedName = 'notImplemented';
   static const int _maxLimit = 500;
+  static const int _defaultListLimit = 200;
+  static const int _defaultTreeLimit = 500;
+  static const int _defaultTreeDepth = 2;
+  static const int _defaultReadMaxBytes = 64 * 1024;
 
   final IndexQueryService _indexQueryService = IndexQueryService();
+  final Future<void> Function()? _onFilesChanged;
+  final Future<bool> Function(String path) _onOpenPath;
+  final Future<List<OpenWithApp>> Function(String path) _onListOpenWithApps;
+  final Future<bool> Function({required String path, required String appPath})
+  _onOpenWithPath;
+  final Future<bool> Function({
+    required String directoryPath,
+    required String appPath,
+  })
+  _onOpenDirectoryInTerminal;
+  String? _cwd;
 
   @override
-  Future<void> init() async {}
+  Future<void> init() async {
+    _cwd = Directory.current.path;
+  }
 
   @override
   Future<Map<String, dynamic>> call(
     String name,
     Map<String, dynamic>? arguments,
   ) async {
+    if (name == _pwdName) {
+      return _pwd();
+    }
+    if (name == _cdName) {
+      return _cd(arguments);
+    }
+    if (name == _lsName) {
+      return _ls(arguments);
+    }
+    if (name == _treeName) {
+      return _tree(arguments);
+    }
+    if (name == _mkdirName) {
+      return _mkdir(arguments);
+    }
+    if (name == _readFileName) {
+      return _readFile(arguments);
+    }
+    if (name == _findName) {
+      return _find(arguments);
+    }
+    if (name == _globName) {
+      return _glob(arguments);
+    }
+    if (name == _fileStatName) {
+      return _fileStat(arguments);
+    }
+    if (name == _openFileName) {
+      return _openFile(arguments);
+    }
+    if (name == _listOpenWithAppsName) {
+      return _listOpenWithApps(arguments);
+    }
+    if (name == _openWithName) {
+      return _openWith(arguments);
+    }
+    if (name == _openInTerminalName) {
+      return _openInTerminal(arguments);
+    }
+    if (name == _cpName) {
+      return _cp(arguments);
+    }
+    if (name == _mvName) {
+      return _mv(arguments);
+    }
+    if (name == _rmName) {
+      return _rm(arguments);
+    }
+    if (name == _cpManyName) {
+      return _copyOrMoveMany(arguments, move: false);
+    }
+    if (name == _mvManyName) {
+      return _copyOrMoveMany(arguments, move: true);
+    }
+    if (name == _rmManyName) {
+      return _rmMany(arguments);
+    }
     if (name == _searchFilesIndexedName) {
       return _searchFilesIndexed(arguments);
-    }
-    if (name == _notImplementedName) {
-      return <String, dynamic>{
-        'status': 'not_implemented',
-        'message': 'fenn-files tool is reserved and not implemented yet.',
-        'arguments': arguments ?? <String, dynamic>{},
-      };
     }
     return FunctionNotSupportedException(functionName: name).toJson();
   }
@@ -59,6 +171,555 @@ class FennFilesTool implements Tool {
         version: _toolVersion,
       ),
       functions: <FunctionModel>[
+        FunctionModel(
+          name: _pwdName,
+          description: 'Get current working directory used by the tool.',
+          parameters: const <Parameter>[],
+          return_: Return(
+            name: 'PwdResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _cdName,
+          description: 'Change current working directory used by the tool.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'path',
+              description:
+                  'Target directory path. Supports relative path and ~.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+          ],
+          return_: Return(
+            name: 'CdResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _lsName,
+          description:
+              'List entries under current directory or target directory.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'path',
+              description:
+                  'Optional target directory path. Default is current directory.',
+              schema: Schema(type: SchemaType.STRING),
+              required: false,
+            ),
+            Parameter(
+              name: 'show_hidden',
+              description: 'Whether to include hidden files.',
+              schema: Schema(type: SchemaType.BOOLEAN),
+              required: false,
+            ),
+            Parameter(
+              name: 'max_entries',
+              description: 'Maximum entries returned. Default 200.',
+              schema: Schema(type: SchemaType.INTEGER),
+              required: false,
+            ),
+            Parameter(
+              name: 'all',
+              description:
+                  'Whether to return full metadata for each entry, including size and mtime (UTC ISO-8601 modified time).',
+              schema: Schema(type: SchemaType.BOOLEAN),
+              required: false,
+            ),
+            Parameter(
+              name: 'recursive',
+              description: 'Whether to recursively list subdirectories.',
+              schema: Schema(type: SchemaType.BOOLEAN),
+              required: false,
+            ),
+            Parameter(
+              name: 'max_depth',
+              description:
+                  'Maximum recursion depth when recursive is true. Default 4.',
+              schema: Schema(type: SchemaType.INTEGER),
+              required: false,
+            ),
+            Parameter(
+              name: 'sort_by',
+              description: 'Sort key: name, size, or time (mtime).',
+              schema: Schema(
+                type: SchemaType.STRING,
+                enum_: <String>['name', 'size', 'time'],
+              ),
+              required: false,
+            ),
+            Parameter(
+              name: 'sort_order',
+              description: 'Sort order: asc or desc.',
+              schema: Schema(
+                type: SchemaType.STRING,
+                enum_: <String>['asc', 'desc'],
+              ),
+              required: false,
+            ),
+            Parameter(
+              name: 'top_k',
+              description:
+                  'Optional number of top results to return after sorting.',
+              schema: Schema(type: SchemaType.INTEGER),
+              required: false,
+            ),
+            Parameter(
+              name: 'absolute_path',
+              description:
+                  'Whether to include absolute path in each entry. Default false.',
+              schema: Schema(type: SchemaType.BOOLEAN),
+              required: false,
+            ),
+          ],
+          return_: Return(
+            name: 'LsResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _treeName,
+          description:
+              'List directory tree entries from current directory or target directory.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'path',
+              description:
+                  'Optional target directory path. Default is current directory.',
+              schema: Schema(type: SchemaType.STRING),
+              required: false,
+            ),
+            Parameter(
+              name: 'show_hidden',
+              description: 'Whether to include hidden files.',
+              schema: Schema(type: SchemaType.BOOLEAN),
+              required: false,
+            ),
+            Parameter(
+              name: 'max_depth',
+              description: 'Maximum recursion depth. Default 2.',
+              schema: Schema(type: SchemaType.INTEGER),
+              required: false,
+            ),
+            Parameter(
+              name: 'max_entries',
+              description: 'Maximum entries returned. Default 500.',
+              schema: Schema(type: SchemaType.INTEGER),
+              required: false,
+            ),
+          ],
+          return_: Return(
+            name: 'TreeResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _mkdirName,
+          description: 'Create a directory.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'path',
+              description:
+                  'Directory path to create, absolute or relative to current directory.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+            Parameter(
+              name: 'recursive',
+              description: 'Whether to create missing parent directories.',
+              schema: Schema(type: SchemaType.BOOLEAN),
+              required: false,
+            ),
+            _purposeParameter(),
+          ],
+          return_: Return(
+            name: 'MkdirResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _readFileName,
+          description:
+              'Read UTF-8 text content from a file. Returns truncated content when needed.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'path',
+              description:
+                  'File path to read, absolute or relative to current directory.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+            Parameter(
+              name: 'offset',
+              description: 'Byte offset to start reading from. Default 0.',
+              schema: Schema(type: SchemaType.INTEGER),
+              required: false,
+            ),
+            Parameter(
+              name: 'max_bytes',
+              description: 'Maximum bytes to read. Default 65536.',
+              schema: Schema(type: SchemaType.INTEGER),
+              required: false,
+            ),
+          ],
+          return_: Return(
+            name: 'ReadFileResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _findName,
+          description: 'Recursively find files or directories by filters.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'path',
+              description:
+                  'Optional root directory path. Default is current directory.',
+              schema: Schema(type: SchemaType.STRING),
+              required: false,
+            ),
+            Parameter(
+              name: 'name_contains',
+              description: 'Optional name substring filter.',
+              schema: Schema(type: SchemaType.STRING),
+              required: false,
+            ),
+            Parameter(
+              name: 'ext',
+              description: 'Optional extension filter without leading dot.',
+              schema: Schema(type: SchemaType.STRING),
+              required: false,
+            ),
+            Parameter(
+              name: 'is_directory',
+              description: 'Optional directory/file type filter.',
+              schema: Schema(type: SchemaType.BOOLEAN),
+              required: false,
+            ),
+            Parameter(
+              name: 'show_hidden',
+              description: 'Whether to include hidden files and directories.',
+              schema: Schema(type: SchemaType.BOOLEAN),
+              required: false,
+            ),
+            Parameter(
+              name: 'max_depth',
+              description: 'Maximum recursion depth. Default 4.',
+              schema: Schema(type: SchemaType.INTEGER),
+              required: false,
+            ),
+            Parameter(
+              name: 'max_entries',
+              description: 'Maximum entries returned. Default 200.',
+              schema: Schema(type: SchemaType.INTEGER),
+              required: false,
+            ),
+            Parameter(
+              name: 'absolute_path',
+              description:
+                  'Whether to include absolute path in each entry. Default false.',
+              schema: Schema(type: SchemaType.BOOLEAN),
+              required: false,
+            ),
+          ],
+          return_: Return(
+            name: 'FindResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _globName,
+          description:
+              'Recursively match files or directories by glob pattern such as **/*.md or src/*.dart.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'pattern',
+              description: 'Glob pattern to match.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+            Parameter(
+              name: 'path',
+              description:
+                  'Optional root directory path. Default is current directory.',
+              schema: Schema(type: SchemaType.STRING),
+              required: false,
+            ),
+            Parameter(
+              name: 'show_hidden',
+              description: 'Whether to include hidden files and directories.',
+              schema: Schema(type: SchemaType.BOOLEAN),
+              required: false,
+            ),
+            Parameter(
+              name: 'max_depth',
+              description: 'Maximum recursion depth. Default 8.',
+              schema: Schema(type: SchemaType.INTEGER),
+              required: false,
+            ),
+            Parameter(
+              name: 'max_entries',
+              description: 'Maximum entries returned. Default 200.',
+              schema: Schema(type: SchemaType.INTEGER),
+              required: false,
+            ),
+            Parameter(
+              name: 'absolute_path',
+              description:
+                  'Whether to include absolute path in each entry. Default false.',
+              schema: Schema(type: SchemaType.BOOLEAN),
+              required: false,
+            ),
+          ],
+          return_: Return(
+            name: 'GlobResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _fileStatName,
+          description:
+              'Get metadata for a single file or directory. mtime is UTC ISO-8601 modified time.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'path',
+              description:
+                  'Target path, absolute or relative to current directory.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+          ],
+          return_: Return(
+            name: 'FileStatResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _openFileName,
+          description: 'Open a file or directory with the system default app.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'path',
+              description:
+                  'Target file or directory path, absolute or relative to current directory.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+            _purposeParameter(),
+          ],
+          return_: Return(
+            name: 'OpenFileResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _listOpenWithAppsName,
+          description:
+              'List apps that can open a file or directory, including the default app when available.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'path',
+              description:
+                  'Target file or directory path, absolute or relative to current directory.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+          ],
+          return_: Return(
+            name: 'ListOpenWithAppsResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _openWithName,
+          description: 'Open a file or directory with a specific app.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'path',
+              description:
+                  'Target file or directory path, absolute or relative to current directory.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+            Parameter(
+              name: 'app_path',
+              description: 'Absolute path of the app executable or app bundle.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+            _purposeParameter(),
+          ],
+          return_: Return(
+            name: 'OpenWithResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _openInTerminalName,
+          description: 'Open a directory in the system Terminal app.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'directory_path',
+              description:
+                  'Target directory path, absolute or relative to current directory.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+            _purposeParameter(),
+          ],
+          return_: Return(
+            name: 'OpenInTerminalResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _cpName,
+          description:
+              'Copy a file or directory into a target directory or target path.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'source_path',
+              description:
+                  'Source path, absolute or relative to current directory.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+            Parameter(
+              name: 'destination_path',
+              description:
+                  'Destination directory or full destination path, absolute or relative to current directory.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+            _purposeParameter(),
+          ],
+          return_: Return(
+            name: 'CopyResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _mvName,
+          description:
+              'Move or rename a file or directory into a target directory or target path.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'source_path',
+              description:
+                  'Source path, absolute or relative to current directory.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+            Parameter(
+              name: 'destination_path',
+              description:
+                  'Destination directory or full destination path, absolute or relative to current directory.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+            _purposeParameter(),
+          ],
+          return_: Return(
+            name: 'MoveResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _rmName,
+          description:
+              'Move a file or directory to trash. This is not permanent deletion.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'path',
+              description:
+                  'Target path, absolute or relative to current directory.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+            _purposeParameter(),
+          ],
+          return_: Return(
+            name: 'RemoveResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _cpManyName,
+          description: 'Copy multiple files or directories to a target path.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'source_paths',
+              description: 'Source paths to copy.',
+              schema: Schema(
+                type: SchemaType.ARRAY,
+                items: Schema(type: SchemaType.STRING),
+              ),
+              required: true,
+            ),
+            Parameter(
+              name: 'destination_path',
+              description:
+                  'Destination directory or full destination path for a single source.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+            _purposeParameter(),
+          ],
+          return_: Return(
+            name: 'CopyManyResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _mvManyName,
+          description: 'Move multiple files or directories to a target path.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'source_paths',
+              description: 'Source paths to move.',
+              schema: Schema(
+                type: SchemaType.ARRAY,
+                items: Schema(type: SchemaType.STRING),
+              ),
+              required: true,
+            ),
+            Parameter(
+              name: 'destination_path',
+              description:
+                  'Destination directory or full destination path for a single source.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+            _purposeParameter(),
+          ],
+          return_: Return(
+            name: 'MoveManyResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _rmManyName,
+          description:
+              'Move multiple files or directories to trash. This is not permanent deletion.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'paths',
+              description: 'Target paths to move to trash.',
+              schema: Schema(
+                type: SchemaType.ARRAY,
+                items: Schema(type: SchemaType.STRING),
+              ),
+              required: true,
+            ),
+            _purposeParameter(),
+          ],
+          return_: Return(
+            name: 'RemoveManyResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
         FunctionModel(
           name: _searchFilesIndexedName,
           description:
@@ -138,23 +799,693 @@ class FennFilesTool implements Tool {
             schema: Schema(type: SchemaType.OBJECT),
           ),
         ),
-        FunctionModel(
-          name: _notImplementedName,
-          description:
-              'Placeholder function. Real fenn-files tool functions will be added later.',
-          parameters: const <Parameter>[],
-          return_: Return(
-            name: 'result',
-            description: 'Placeholder response payload',
-            schema: Schema(type: SchemaType.OBJECT),
-          ),
-        ),
       ],
     );
   }
 
   @override
   Future<void> dispose() async {}
+
+  void setWorkingDirectory(String path) {
+    if (path.trim().isEmpty) {
+      return;
+    }
+    final directory = Directory(path);
+    if (!directory.existsSync()) {
+      return;
+    }
+    _cwd = directory.absolute.path;
+  }
+
+  Map<String, dynamic> _pwd() {
+    return <String, dynamic>{'cwd': _currentCwd};
+  }
+
+  Map<String, dynamic> _cd(Map<String, dynamic>? arguments) {
+    final path = _asString(arguments?['path'])?.trim();
+    if (path == null || path.isEmpty) {
+      return _invalidArgument('path is required.');
+    }
+
+    final resolvedPath = _resolvePath(path);
+    final directory = Directory(resolvedPath);
+    if (!directory.existsSync()) {
+      return _invalidArgument('Directory does not exist: $resolvedPath');
+    }
+
+    setWorkingDirectory(directory.absolute.path);
+    return <String, dynamic>{'cwd': _currentCwd};
+  }
+
+  Map<String, dynamic> _ls(Map<String, dynamic>? arguments) {
+    final requestedPath = _asString(arguments?['path'])?.trim();
+    final resolvedPath = _resolvePath(requestedPath);
+    final queryUsesAbsolutePath = _isAbsoluteQueryPath(requestedPath);
+    final directory = Directory(resolvedPath);
+    if (!directory.existsSync()) {
+      return _invalidArgument('Directory does not exist: $resolvedPath');
+    }
+
+    final showHidden = _asBool(arguments?['show_hidden']) ?? false;
+    final all = _asBool(arguments?['all']) ?? false;
+    final recursive = _asBool(arguments?['recursive']) ?? false;
+    final includeAbsolutePath =
+        (_asBool(arguments?['absolute_path']) ?? false) ||
+        queryUsesAbsolutePath;
+    final includeRelativePath = !queryUsesAbsolutePath;
+    final maxEntries = _clampPositive(
+      _asInt(arguments?['max_entries']),
+      defaultValue: _defaultListLimit,
+      maxValue: _maxLimit,
+    );
+    final maxDepth = _clampPositive(
+      _asInt(arguments?['max_depth']),
+      defaultValue: 4,
+      maxValue: 64,
+    );
+    final sortBy = _normalizeSortBy(arguments?['sort_by']);
+    final sortOrder = _normalizeSortOrder(arguments?['sort_order']);
+    final includeBytes = all || sortBy == 'size';
+    final includeMtime = all || sortBy == 'time';
+    final requiresFullRecursiveScan =
+        recursive && (sortBy == 'size' || sortBy == 'time');
+    final topK = arguments?.containsKey('top_k') == true
+        ? _clampPositive(
+            _asInt(arguments?['top_k']),
+            defaultValue: maxEntries,
+            maxValue: _maxLimit,
+          )
+        : null;
+    final entries = recursive
+        ? _listDirectoryRecursive(
+            directory,
+            showHidden: showHidden,
+            maxEntries: requiresFullRecursiveScan ? null : maxEntries,
+            maxDepth: maxDepth,
+            includeBytes: includeBytes,
+            includeMtime: includeMtime,
+            includeAbsolutePath: includeAbsolutePath,
+            includeRelativePath: includeRelativePath,
+          )
+        : _listDirectory(
+            directory,
+            showHidden: showHidden,
+            maxEntries: maxEntries,
+            includeBytes: includeBytes,
+            includeMtime: includeMtime,
+            includeAbsolutePath: includeAbsolutePath,
+            includeRelativePath: includeRelativePath,
+          );
+    final sortedEntries = _sortEntries(
+      entries,
+      sortBy: sortBy,
+      sortOrder: sortOrder,
+    );
+    final limitedEntries = topK == null
+        ? sortedEntries
+        : sortedEntries.take(topK).toList(growable: false);
+    final compactEntries = _compactEntries(limitedEntries);
+
+    return <String, dynamic>{
+      'path': directory.absolute.path,
+      if (arguments?.containsKey('sort_by') == true) 'sort_by': sortBy,
+      if (arguments?.containsKey('sort_order') == true) 'sort_order': sortOrder,
+      ...?(topK == null ? null : <String, dynamic>{'top_k': topK}),
+      'entries': compactEntries,
+    };
+  }
+
+  Map<String, dynamic> _tree(Map<String, dynamic>? arguments) {
+    final requestedPath = _asString(arguments?['path'])?.trim();
+    final resolvedPath = _resolvePath(requestedPath);
+    final queryUsesAbsolutePath = _isAbsoluteQueryPath(requestedPath);
+    final directory = Directory(resolvedPath);
+    if (!directory.existsSync()) {
+      return _invalidArgument('Directory does not exist: $resolvedPath');
+    }
+
+    final showHidden = _asBool(arguments?['show_hidden']) ?? false;
+    final maxDepth = _clampPositive(
+      _asInt(arguments?['max_depth']),
+      defaultValue: _defaultTreeDepth,
+      maxValue: 32,
+    );
+    final maxEntries = _clampPositive(
+      _asInt(arguments?['max_entries']),
+      defaultValue: _defaultTreeLimit,
+      maxValue: _maxLimit,
+    );
+    final entries = _listTree(
+      directory,
+      showHidden: showHidden,
+      maxDepth: maxDepth,
+      maxEntries: maxEntries,
+      includeAbsolutePath: queryUsesAbsolutePath,
+    );
+
+    return <String, dynamic>{
+      'path': directory.absolute.path,
+      'entries': entries,
+    };
+  }
+
+  Future<Map<String, dynamic>> _mkdir(Map<String, dynamic>? arguments) async {
+    final path = _asString(arguments?['path'])?.trim();
+    if (path == null || path.isEmpty) {
+      return _invalidArgument('path is required.');
+    }
+
+    final recursive = _asBool(arguments?['recursive']) ?? true;
+    final resolvedPath = _resolvePath(path);
+    try {
+      final directory = await Directory(
+        resolvedPath,
+      ).create(recursive: recursive);
+      await _notifyFilesChanged();
+      return <String, dynamic>{
+        'path': directory.absolute.path,
+        'created': true,
+      };
+    } catch (e) {
+      return <String, dynamic>{
+        'error': <String, dynamic>{
+          'code': 'mkdir_failed',
+          'message': e.toString(),
+        },
+      };
+    }
+  }
+
+  Future<Map<String, dynamic>> _readFile(
+    Map<String, dynamic>? arguments,
+  ) async {
+    final path = _asString(arguments?['path'])?.trim();
+    if (path == null || path.isEmpty) {
+      return _invalidArgument('path is required.');
+    }
+
+    final resolvedPath = _resolvePath(path);
+    final type = FileSystemEntity.typeSync(resolvedPath, followLinks: false);
+    if (type == FileSystemEntityType.notFound) {
+      return _invalidArgument('Path does not exist: $resolvedPath');
+    }
+    if (type == FileSystemEntityType.directory) {
+      return _invalidArgument('Path is a directory: $resolvedPath');
+    }
+
+    final offset = (_asInt(arguments?['offset']) ?? 0).clamp(0, 1 << 31);
+    final maxBytes = _clampPositive(
+      _asInt(arguments?['max_bytes']),
+      defaultValue: _defaultReadMaxBytes,
+      maxValue: 1024 * 1024,
+    );
+
+    try {
+      final file = File(resolvedPath);
+      final bytes = await file.readAsBytes();
+      final safeOffset = offset > bytes.length ? bytes.length : offset;
+      final end = (safeOffset + maxBytes).clamp(0, bytes.length);
+      final slice = bytes.sublist(safeOffset, end);
+      return <String, dynamic>{
+        'path': resolvedPath,
+        'offset': safeOffset,
+        'bytes': bytes.length,
+        'read_bytes': slice.length,
+        'truncated': end < bytes.length,
+        'content': utf8.decode(slice, allowMalformed: true),
+      };
+    } catch (e) {
+      return <String, dynamic>{
+        'error': <String, dynamic>{
+          'code': 'read_failed',
+          'message': e.toString(),
+        },
+      };
+    }
+  }
+
+  Map<String, dynamic> _find(Map<String, dynamic>? arguments) {
+    final requestedPath = _asString(arguments?['path'])?.trim();
+    final resolvedPath = _resolvePath(requestedPath);
+    final queryUsesAbsolutePath = _isAbsoluteQueryPath(requestedPath);
+    final directory = Directory(resolvedPath);
+    if (!directory.existsSync()) {
+      return _invalidArgument('Directory does not exist: $resolvedPath');
+    }
+
+    final nameContains = _asString(arguments?['name_contains'])?.toLowerCase();
+    final ext = _asString(arguments?['ext'])?.toLowerCase();
+    final isDirectory = _asBool(arguments?['is_directory']);
+    final showHidden = _asBool(arguments?['show_hidden']) ?? false;
+    final includeAbsolutePath =
+        (_asBool(arguments?['absolute_path']) ?? false) ||
+        queryUsesAbsolutePath;
+    final includeRelativePath = !queryUsesAbsolutePath;
+    final maxDepth = _clampPositive(
+      _asInt(arguments?['max_depth']),
+      defaultValue: 4,
+      maxValue: 32,
+    );
+    final maxEntries = _clampPositive(
+      _asInt(arguments?['max_entries']),
+      defaultValue: _defaultListLimit,
+      maxValue: _maxLimit,
+    );
+
+    final entries = _walkDirectory(
+      root: directory,
+      showHidden: showHidden,
+      maxDepth: maxDepth,
+      maxEntries: maxEntries,
+      matcher:
+          ({
+            required String name,
+            required bool isDir,
+            required int depth,
+            required String path,
+          }) {
+            if (nameContains != null &&
+                !name.toLowerCase().contains(nameContains)) {
+              return false;
+            }
+            if (ext != null && _extension(name).toLowerCase() != ext) {
+              return false;
+            }
+            if (isDirectory != null && isDir != isDirectory) {
+              return false;
+            }
+            return true;
+          },
+      includeBytes: false,
+      includeMtime: false,
+      includeAbsolutePath: includeAbsolutePath,
+      includeRelativePath: includeRelativePath,
+    );
+
+    return <String, dynamic>{
+      'path': directory.absolute.path,
+      'entries': _compactEntries(entries),
+    };
+  }
+
+  Map<String, dynamic> _glob(Map<String, dynamic>? arguments) {
+    final pattern = _asString(arguments?['pattern'])?.trim();
+    if (pattern == null || pattern.isEmpty) {
+      return _invalidArgument('pattern is required.');
+    }
+
+    final requestedPath = _asString(arguments?['path'])?.trim();
+    final resolvedPath = _resolvePath(requestedPath);
+    final queryUsesAbsolutePath = _isAbsoluteQueryPath(requestedPath);
+    final directory = Directory(resolvedPath);
+    if (!directory.existsSync()) {
+      return _invalidArgument('Directory does not exist: $resolvedPath');
+    }
+
+    final showHidden = _asBool(arguments?['show_hidden']) ?? false;
+    final includeAbsolutePath =
+        (_asBool(arguments?['absolute_path']) ?? false) ||
+        queryUsesAbsolutePath;
+    final includeRelativePath = !queryUsesAbsolutePath;
+    final maxDepth = _clampPositive(
+      _asInt(arguments?['max_depth']),
+      defaultValue: 8,
+      maxValue: 64,
+    );
+    final maxEntries = _clampPositive(
+      _asInt(arguments?['max_entries']),
+      defaultValue: _defaultListLimit,
+      maxValue: _maxLimit,
+    );
+    final matcher = _globToRegExp(pattern);
+    final rootPath = directory.absolute.path;
+
+    final entries = _walkDirectory(
+      root: directory,
+      showHidden: showHidden,
+      maxDepth: maxDepth,
+      maxEntries: maxEntries,
+      matcher:
+          ({
+            required String name,
+            required bool isDir,
+            required int depth,
+            required String path,
+          }) {
+            final relative = _relativePath(path, rootPath);
+            return matcher.hasMatch(relative.replaceAll('\\', '/'));
+          },
+      includeBytes: false,
+      includeMtime: false,
+      includeAbsolutePath: includeAbsolutePath,
+      includeRelativePath: includeRelativePath,
+    );
+
+    return <String, dynamic>{
+      'path': rootPath,
+      'pattern': pattern,
+      'entries': _compactEntries(entries),
+    };
+  }
+
+  Map<String, dynamic> _fileStat(Map<String, dynamic>? arguments) {
+    final path = _asString(arguments?['path'])?.trim();
+    if (path == null || path.isEmpty) {
+      return _invalidArgument('path is required.');
+    }
+
+    final resolvedPath = _resolvePath(path);
+    final entityType = FileSystemEntity.typeSync(
+      resolvedPath,
+      followLinks: false,
+    );
+    if (entityType == FileSystemEntityType.notFound) {
+      return _invalidArgument('Path does not exist: $resolvedPath');
+    }
+
+    final stat = FileStat.statSync(resolvedPath);
+    return <String, dynamic>{
+      'path': resolvedPath,
+      if (entityType == FileSystemEntityType.directory) 'is_dir': true,
+      'mtime': stat.modified.toUtc().toIso8601String(),
+      'bytes': stat.size,
+    };
+  }
+
+  Future<Map<String, dynamic>> _openFile(
+    Map<String, dynamic>? arguments,
+  ) async {
+    final path = _asString(arguments?['path'])?.trim();
+    if (path == null || path.isEmpty) {
+      return _invalidArgument('path is required.');
+    }
+
+    final resolvedPath = _resolvePath(path);
+    final type = FileSystemEntity.typeSync(resolvedPath, followLinks: false);
+    if (type == FileSystemEntityType.notFound) {
+      return _invalidArgument('Path does not exist: $resolvedPath');
+    }
+
+    final opened = await _onOpenPath(resolvedPath);
+    if (!opened) {
+      return <String, dynamic>{
+        'error': <String, dynamic>{
+          'code': 'open_failed',
+          'message': 'Failed to open path: $resolvedPath',
+        },
+      };
+    }
+
+    return <String, dynamic>{'path': resolvedPath, 'opened': true};
+  }
+
+  Future<Map<String, dynamic>> _listOpenWithApps(
+    Map<String, dynamic>? arguments,
+  ) async {
+    final path = _asString(arguments?['path'])?.trim();
+    if (path == null || path.isEmpty) {
+      return _invalidArgument('path is required.');
+    }
+
+    final resolvedPath = _resolvePath(path);
+    final type = FileSystemEntity.typeSync(resolvedPath, followLinks: false);
+    if (type == FileSystemEntityType.notFound) {
+      return _invalidArgument('Path does not exist: $resolvedPath');
+    }
+
+    final apps = await _onListOpenWithApps(resolvedPath);
+    return <String, dynamic>{
+      'path': resolvedPath,
+      'apps': apps
+          .map(
+            (app) => <String, dynamic>{
+              'name': app.name,
+              'path': app.path,
+              if (app.version != null) 'version': app.version,
+              if (app.isDefault) 'is_default': true,
+            },
+          )
+          .toList(growable: false),
+    };
+  }
+
+  Future<Map<String, dynamic>> _openWith(
+    Map<String, dynamic>? arguments,
+  ) async {
+    final path = _asString(arguments?['path'])?.trim();
+    final appPath = _asString(arguments?['app_path'])?.trim();
+    if (path == null || path.isEmpty) {
+      return _invalidArgument('path is required.');
+    }
+    if (appPath == null || appPath.isEmpty) {
+      return _invalidArgument('app_path is required.');
+    }
+
+    final resolvedPath = _resolvePath(path);
+    final type = FileSystemEntity.typeSync(resolvedPath, followLinks: false);
+    if (type == FileSystemEntityType.notFound) {
+      return _invalidArgument('Path does not exist: $resolvedPath');
+    }
+
+    final opened = await _onOpenWithPath(path: resolvedPath, appPath: appPath);
+    if (!opened) {
+      return <String, dynamic>{
+        'error': <String, dynamic>{
+          'code': 'open_with_failed',
+          'message': 'Failed to open path with app: $resolvedPath',
+        },
+      };
+    }
+
+    return <String, dynamic>{
+      'path': resolvedPath,
+      'app_path': appPath,
+      'opened': true,
+    };
+  }
+
+  Future<Map<String, dynamic>> _openInTerminal(
+    Map<String, dynamic>? arguments,
+  ) async {
+    final directoryPath = _asString(arguments?['directory_path'])?.trim();
+    if (directoryPath == null || directoryPath.isEmpty) {
+      return _invalidArgument('directory_path is required.');
+    }
+
+    final resolvedDirectoryPath = _resolvePath(directoryPath);
+    if (!Directory(resolvedDirectoryPath).existsSync()) {
+      return _invalidArgument(
+        'Directory does not exist: $resolvedDirectoryPath',
+      );
+    }
+
+    final opened = await _onOpenDirectoryInTerminal(
+      directoryPath: resolvedDirectoryPath,
+      appPath: _defaultMacOsTerminalAppPath,
+    );
+    if (!opened) {
+      return <String, dynamic>{
+        'error': <String, dynamic>{
+          'code': 'open_in_terminal_failed',
+          'message':
+              'Failed to open directory in terminal app: $resolvedDirectoryPath',
+        },
+      };
+    }
+
+    return <String, dynamic>{
+      'directory_path': resolvedDirectoryPath,
+      'app_path': _defaultMacOsTerminalAppPath,
+      'opened': true,
+    };
+  }
+
+  Future<Map<String, dynamic>> _cp(Map<String, dynamic>? arguments) async {
+    return _copyOrMove(arguments, move: false, notifyFilesChanged: true);
+  }
+
+  Future<Map<String, dynamic>> _mv(Map<String, dynamic>? arguments) async {
+    return _copyOrMove(arguments, move: true, notifyFilesChanged: true);
+  }
+
+  Future<Map<String, dynamic>> _rm(
+    Map<String, dynamic>? arguments, {
+    bool notifyFilesChanged = true,
+  }) async {
+    final path = _asString(arguments?['path'])?.trim();
+    if (path == null || path.isEmpty) {
+      return _invalidArgument('path is required.');
+    }
+
+    final sourcePath = _resolvePath(path);
+    final type = FileSystemEntity.typeSync(sourcePath, followLinks: false);
+    if (type == FileSystemEntityType.notFound) {
+      return _invalidArgument('Path does not exist: $sourcePath');
+    }
+
+    final trashPath = await _movePathToTrash(sourcePath, type);
+    if (notifyFilesChanged) {
+      await _notifyFilesChanged();
+    }
+    return <String, dynamic>{
+      'path': sourcePath,
+      'trashed_path': trashPath,
+      'success': true,
+    };
+  }
+
+  Future<Map<String, dynamic>> _copyOrMoveMany(
+    Map<String, dynamic>? arguments, {
+    required bool move,
+  }) async {
+    final sourcePaths = _asStringList(arguments?['source_paths']);
+    final destinationPath = _asString(arguments?['destination_path'])?.trim();
+    if (sourcePaths.isEmpty) {
+      return _invalidArgument('source_paths is required.');
+    }
+    if (destinationPath == null || destinationPath.isEmpty) {
+      return _invalidArgument('destination_path is required.');
+    }
+
+    final resolvedDestinationPath = _resolvePath(destinationPath);
+    if (sourcePaths.length > 1) {
+      final destinationType = FileSystemEntity.typeSync(
+        resolvedDestinationPath,
+        followLinks: false,
+      );
+      if (destinationType == FileSystemEntityType.notFound) {
+        await Directory(resolvedDestinationPath).create(recursive: true);
+      } else if (destinationType != FileSystemEntityType.directory) {
+        return _invalidArgument(
+          'destination_path must be a directory when source_paths has multiple items.',
+        );
+      }
+    }
+
+    final results = <Map<String, dynamic>>[];
+    for (final sourcePath in sourcePaths) {
+      final item = await _copyOrMove(
+        <String, dynamic>{
+          'source_path': sourcePath,
+          'destination_path': resolvedDestinationPath,
+        },
+        move: move,
+        notifyFilesChanged: false,
+      );
+      results.add(item);
+    }
+    if (results.any((item) => item['success'] == true)) {
+      await _notifyFilesChanged();
+    }
+
+    return <String, dynamic>{
+      'success': results.every((item) => item['success'] == true),
+      'count': results.length,
+      'items': results,
+    };
+  }
+
+  Future<Map<String, dynamic>> _rmMany(Map<String, dynamic>? arguments) async {
+    final paths = _asStringList(arguments?['paths']);
+    if (paths.isEmpty) {
+      return _invalidArgument('paths is required.');
+    }
+
+    final results = <Map<String, dynamic>>[];
+    for (final path in paths) {
+      results.add(
+        await _rm(<String, dynamic>{'path': path}, notifyFilesChanged: false),
+      );
+    }
+    if (results.any((item) => item['success'] == true)) {
+      await _notifyFilesChanged();
+    }
+    return <String, dynamic>{
+      'success': results.every((item) => item['success'] == true),
+      'count': results.length,
+      'items': results,
+    };
+  }
+
+  Future<Map<String, dynamic>> _copyOrMove(
+    Map<String, dynamic>? arguments, {
+    required bool move,
+    required bool notifyFilesChanged,
+  }) async {
+    final sourceInput = _asString(arguments?['source_path'])?.trim();
+    final destinationInput = _asString(arguments?['destination_path'])?.trim();
+    if (sourceInput == null || sourceInput.isEmpty) {
+      return _invalidArgument('source_path is required.');
+    }
+    if (destinationInput == null || destinationInput.isEmpty) {
+      return _invalidArgument('destination_path is required.');
+    }
+
+    final sourcePath = _resolvePath(sourceInput);
+    final destinationPath = _resolvePath(destinationInput);
+    final sourceType = FileSystemEntity.typeSync(
+      sourcePath,
+      followLinks: false,
+    );
+    if (sourceType == FileSystemEntityType.notFound) {
+      return _invalidArgument('Source path does not exist: $sourcePath');
+    }
+
+    final destinationType = FileSystemEntity.typeSync(
+      destinationPath,
+      followLinks: false,
+    );
+    final isDirectory = sourceType == FileSystemEntityType.directory;
+    final finalDestinationPath = _resolveDestinationPath(
+      sourcePath: sourcePath,
+      destinationPath: destinationPath,
+      destinationType: destinationType,
+      isDirectory: isDirectory,
+    );
+
+    if (move && sourcePath == finalDestinationPath) {
+      return _invalidArgument('source_path and destination_path are the same.');
+    }
+    if (isDirectory &&
+        _isWithinDirectory(parent: sourcePath, child: finalDestinationPath)) {
+      return _invalidArgument(
+        'Cannot ${move ? 'move' : 'copy'} a directory into itself.',
+      );
+    }
+
+    await _ensureParentDirectory(finalDestinationPath);
+    try {
+      if (move) {
+        await _moveEntity(
+          sourcePath: sourcePath,
+          destinationPath: finalDestinationPath,
+          isDirectory: isDirectory,
+        );
+      } else {
+        await _copyEntity(
+          sourcePath: sourcePath,
+          destinationPath: finalDestinationPath,
+          type: sourceType,
+        );
+      }
+      if (notifyFilesChanged) {
+        await _notifyFilesChanged();
+      }
+    } catch (e) {
+      return <String, dynamic>{
+        'error': <String, dynamic>{
+          'code': move ? 'move_failed' : 'copy_failed',
+          'message': e.toString(),
+        },
+      };
+    }
+
+    return <String, dynamic>{
+      'source_path': sourcePath,
+      'destination_path': finalDestinationPath,
+      'success': true,
+    };
+  }
 
   Future<Map<String, dynamic>> _searchFilesIndexed(
     Map<String, dynamic>? arguments,
@@ -202,8 +1533,6 @@ class FennFilesTool implements Tool {
               .map(
                 (row) => <String, dynamic>{
                   'path': row.path,
-                  'name': row.name,
-                  'ext': row.ext,
                   'is_directory': row.isDirectory,
                   'size': row.size,
                   'mtime_ms': row.mtimeMs,
@@ -232,6 +1561,612 @@ class FennFilesTool implements Tool {
       return _maxLimit;
     }
     return raw;
+  }
+
+  static int _clampPositive(
+    int? raw, {
+    required int defaultValue,
+    required int maxValue,
+  }) {
+    final value = raw ?? defaultValue;
+    if (value < 1) {
+      return 1;
+    }
+    if (value > maxValue) {
+      return maxValue;
+    }
+    return value;
+  }
+
+  List<Map<String, dynamic>> _listDirectory(
+    Directory directory, {
+    required bool showHidden,
+    required int maxEntries,
+    required bool includeBytes,
+    required bool includeMtime,
+    required bool includeAbsolutePath,
+    required bool includeRelativePath,
+  }) {
+    final entities = directory.listSync(followLinks: false);
+    final filtered =
+        entities
+            .where((entity) => showHidden || !_isHidden(_basename(entity.path)))
+            .toList(growable: false)
+          ..sort(_compareEntities);
+
+    return filtered
+        .take(maxEntries)
+        .map(
+          (entity) => _withRelativePath(
+            _buildEntryMap(
+              entity,
+              depth: 1,
+              includeBytes: includeBytes,
+              includeMtime: includeMtime,
+              includeAbsolutePath: includeAbsolutePath,
+            ),
+            entity.path,
+            directory.absolute.path,
+            includeRelativePath: includeRelativePath,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  List<Map<String, dynamic>> _listDirectoryRecursive(
+    Directory root, {
+    required bool showHidden,
+    required int? maxEntries,
+    required int maxDepth,
+    required bool includeBytes,
+    required bool includeMtime,
+    required bool includeAbsolutePath,
+    required bool includeRelativePath,
+  }) {
+    return _walkDirectory(
+      root: root,
+      showHidden: showHidden,
+      maxDepth: maxDepth,
+      maxEntries: maxEntries,
+      matcher:
+          ({
+            required String name,
+            required bool isDir,
+            required int depth,
+            required String path,
+          }) {
+            return true;
+          },
+      includeBytes: includeBytes,
+      includeMtime: includeMtime,
+      includeAbsolutePath: includeAbsolutePath,
+      includeRelativePath: includeRelativePath,
+    );
+  }
+
+  List<String> _listTree(
+    Directory root, {
+    required bool showHidden,
+    required int maxDepth,
+    required int maxEntries,
+    required bool includeAbsolutePath,
+  }) {
+    final results = <String>[];
+    final queue = <({Directory dir, int depth})>[(dir: root, depth: 1)];
+
+    while (queue.isNotEmpty && results.length < maxEntries) {
+      final current = queue.removeAt(0);
+      List<FileSystemEntity> children;
+      try {
+        children = current.dir.listSync(followLinks: false);
+      } catch (_) {
+        continue;
+      }
+      children =
+          children
+              .where(
+                (entity) => showHidden || !_isHidden(_basename(entity.path)),
+              )
+              .toList(growable: false)
+            ..sort(_compareEntities);
+
+      for (final entity in children) {
+        if (results.length >= maxEntries) {
+          break;
+        }
+        final isDir = entity is Directory;
+        results.add(
+          includeAbsolutePath
+              ? _treeEntryPath(entity.path, isDir: isDir)
+              : _treeEntryPath(
+                  _relativePath(entity.path, root.absolute.path),
+                  isDir: isDir,
+                ),
+        );
+        if (isDir && current.depth < maxDepth) {
+          queue.add((dir: entity, depth: current.depth + 1));
+        }
+      }
+    }
+
+    return results;
+  }
+
+  String _treeEntryPath(String path, {required bool isDir}) {
+    if (!isDir || path.endsWith('/')) {
+      return path;
+    }
+    return '$path/';
+  }
+
+  List<Map<String, dynamic>> _walkDirectory({
+    required Directory root,
+    required bool showHidden,
+    required int maxDepth,
+    required int? maxEntries,
+    required bool Function({
+      required String name,
+      required bool isDir,
+      required int depth,
+      required String path,
+    })
+    matcher,
+    required bool includeBytes,
+    required bool includeMtime,
+    required bool includeAbsolutePath,
+    required bool includeRelativePath,
+  }) {
+    final results = <Map<String, dynamic>>[];
+    final queue = <({Directory dir, int depth})>[(dir: root, depth: 1)];
+
+    while (queue.isNotEmpty &&
+        (maxEntries == null || results.length < maxEntries)) {
+      final current = queue.removeAt(0);
+      List<FileSystemEntity> children;
+      try {
+        children = current.dir.listSync(followLinks: false);
+      } catch (_) {
+        continue;
+      }
+      children =
+          children
+              .where(
+                (entity) => showHidden || !_isHidden(_basename(entity.path)),
+              )
+              .toList(growable: false)
+            ..sort(_compareEntities);
+
+      for (final entity in children) {
+        final isDir = entity is Directory;
+        final name = _basename(entity.path);
+        if (matcher(
+          name: name,
+          isDir: isDir,
+          depth: current.depth,
+          path: entity.path,
+        )) {
+          results.add(
+            _withRelativePath(
+              _buildEntryMap(
+                entity,
+                depth: current.depth,
+                includeBytes: includeBytes,
+                includeMtime: includeMtime,
+                includeAbsolutePath: includeAbsolutePath,
+              ),
+              entity.path,
+              root.absolute.path,
+              includeRelativePath: includeRelativePath,
+            ),
+          );
+          if (maxEntries != null && results.length >= maxEntries) {
+            break;
+          }
+        }
+        if (isDir && current.depth < maxDepth) {
+          queue.add((dir: entity, depth: current.depth + 1));
+        }
+      }
+    }
+
+    return results;
+  }
+
+  String _resolveDestinationPath({
+    required String sourcePath,
+    required String destinationPath,
+    required FileSystemEntityType destinationType,
+    required bool isDirectory,
+  }) {
+    if (destinationType == FileSystemEntityType.directory) {
+      final name = _basename(sourcePath);
+      return _resolveAvailableDestinationPath(
+        directoryPath: destinationPath,
+        name: name,
+        isDirectory: isDirectory,
+      );
+    }
+
+    final parentPath = Directory(destinationPath).parent.path;
+    if (!Directory(parentPath).existsSync()) {
+      return destinationPath;
+    }
+
+    if (destinationType == FileSystemEntityType.notFound) {
+      return destinationPath;
+    }
+
+    final name = _basename(destinationPath);
+    return _resolveAvailableDestinationPath(
+      directoryPath: parentPath,
+      name: name,
+      isDirectory: isDirectory,
+    );
+  }
+
+  String _resolveAvailableDestinationPath({
+    required String directoryPath,
+    required String name,
+    required bool isDirectory,
+  }) {
+    var candidate = '$directoryPath${Platform.pathSeparator}$name';
+    if (FileSystemEntity.typeSync(candidate, followLinks: false) ==
+        FileSystemEntityType.notFound) {
+      return candidate;
+    }
+
+    final dotIndex = name.lastIndexOf('.');
+    final hasExtension =
+        !isDirectory && dotIndex > 0 && dotIndex < name.length - 1;
+    final base = hasExtension ? name.substring(0, dotIndex) : name;
+    final ext = hasExtension ? name.substring(dotIndex) : '';
+
+    var counter = 1;
+    while (true) {
+      final nextName = '$base ($counter)$ext';
+      candidate = '$directoryPath${Platform.pathSeparator}$nextName';
+      if (FileSystemEntity.typeSync(candidate, followLinks: false) ==
+          FileSystemEntityType.notFound) {
+        return candidate;
+      }
+      counter += 1;
+    }
+  }
+
+  bool _isWithinDirectory({required String parent, required String child}) {
+    final normalizedParent = _normalizePath(parent);
+    final normalizedChild = _normalizePath(child);
+    if (normalizedParent == normalizedChild) {
+      return true;
+    }
+    return normalizedChild.startsWith(
+      '$normalizedParent${Platform.pathSeparator}',
+    );
+  }
+
+  String _normalizePath(String path) {
+    final absolute = FileSystemEntity.isDirectorySync(path)
+        ? Directory(path).absolute.path
+        : File(path).absolute.path;
+    return absolute.endsWith(Platform.pathSeparator) &&
+            absolute.length > Platform.pathSeparator.length
+        ? absolute.substring(0, absolute.length - 1)
+        : absolute;
+  }
+
+  Future<void> _ensureParentDirectory(String path) async {
+    final parent = Directory(path).parent;
+    if (!parent.existsSync()) {
+      await parent.create(recursive: true);
+    }
+  }
+
+  Future<void> _moveEntity({
+    required String sourcePath,
+    required String destinationPath,
+    required bool isDirectory,
+  }) async {
+    if (isDirectory) {
+      await Directory(sourcePath).rename(destinationPath);
+      return;
+    }
+    await File(sourcePath).rename(destinationPath);
+  }
+
+  Future<void> _copyEntity({
+    required String sourcePath,
+    required String destinationPath,
+    required FileSystemEntityType type,
+  }) async {
+    if (type == FileSystemEntityType.directory) {
+      await _copyDirectory(
+        sourcePath: sourcePath,
+        destinationPath: destinationPath,
+      );
+      return;
+    }
+    if (type == FileSystemEntityType.link) {
+      final target = await Link(sourcePath).target();
+      await Link(destinationPath).create(target);
+      return;
+    }
+    await File(sourcePath).copy(destinationPath);
+  }
+
+  Future<void> _copyDirectory({
+    required String sourcePath,
+    required String destinationPath,
+  }) async {
+    final sourceDir = Directory(sourcePath);
+    final destinationDir = Directory(destinationPath);
+    await destinationDir.create(recursive: true);
+
+    await for (final entity in sourceDir.list(
+      recursive: false,
+      followLinks: false,
+    )) {
+      final name = _basename(entity.path);
+      final childDestinationPath =
+          '$destinationPath${Platform.pathSeparator}$name';
+      if (entity is Directory) {
+        await _copyDirectory(
+          sourcePath: entity.path,
+          destinationPath: childDestinationPath,
+        );
+      } else if (entity is File) {
+        await entity.copy(childDestinationPath);
+      } else if (entity is Link) {
+        final target = await entity.target();
+        await Link(childDestinationPath).create(target);
+      }
+    }
+  }
+
+  Future<String> _movePathToTrash(
+    String sourcePath,
+    FileSystemEntityType type,
+  ) async {
+    final movedBySystemApi = await _movePathToTrashBySystemApi(
+      sourcePath: sourcePath,
+      type: type,
+    );
+    if (movedBySystemApi) {
+      return _trashDirectoryPath();
+    }
+
+    final trashPath = _trashDirectoryPath();
+    final trashDir = Directory(trashPath);
+    if (!trashDir.existsSync()) {
+      await trashDir.create(recursive: true);
+    }
+
+    final fileName = _basename(sourcePath);
+    final targetPath = _resolveAvailableDestinationPath(
+      directoryPath: trashPath,
+      name: fileName,
+      isDirectory: type == FileSystemEntityType.directory,
+    );
+    if (type == FileSystemEntityType.directory) {
+      await Directory(sourcePath).rename(targetPath);
+    } else {
+      await File(sourcePath).rename(targetPath);
+    }
+    return targetPath;
+  }
+
+  Future<bool> _movePathToTrashBySystemApi({
+    required String sourcePath,
+    required FileSystemEntityType type,
+  }) async {
+    try {
+      if (Platform.isMacOS) {
+        final escaped = sourcePath
+            .replaceAll('\\', '\\\\')
+            .replaceAll('"', '\\"');
+        final result = await Process.run('osascript', <String>[
+          '-e',
+          'tell application "Finder" to delete POSIX file "$escaped"',
+        ]);
+        return result.exitCode == 0;
+      }
+
+      if (Platform.isLinux) {
+        final result = await Process.run('gio', <String>['trash', sourcePath]);
+        return result.exitCode == 0;
+      }
+
+      if (Platform.isWindows) {
+        final escaped = sourcePath.replaceAll("'", "''");
+        final script = type == FileSystemEntityType.directory
+            ? r'''
+Add-Type -AssemblyName Microsoft.VisualBasic
+[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory(
+  'PATH',
+  [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,
+  [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin
+)
+'''
+            : r'''
+Add-Type -AssemblyName Microsoft.VisualBasic
+[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile(
+  'PATH',
+  [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,
+  [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin
+)
+''';
+        final result = await Process.run('powershell', <String>[
+          '-NoProfile',
+          '-Command',
+          script.replaceFirst('PATH', escaped),
+        ]);
+        return result.exitCode == 0;
+      }
+    } catch (_) {
+      // Fall back to directory-based trash move.
+    }
+
+    return false;
+  }
+
+  String _trashDirectoryPath() {
+    final home = Platform.environment['HOME'] ?? _currentCwd;
+    if (Platform.isMacOS) {
+      return '$home/.Trash';
+    }
+    if (Platform.isLinux) {
+      return '$home/.local/share/Trash/files';
+    }
+    return '$home/.Trash';
+  }
+
+  String _relativePath(String path, String rootPath) {
+    final normalizedPath = path.replaceAll('\\', '/');
+    final normalizedRoot = rootPath.replaceAll('\\', '/');
+    final prefix = normalizedRoot.endsWith('/')
+        ? normalizedRoot
+        : '$normalizedRoot/';
+    if (!normalizedPath.startsWith(prefix)) {
+      return _basename(path);
+    }
+    return normalizedPath.substring(prefix.length);
+  }
+
+  RegExp _globToRegExp(String pattern) {
+    final buffer = StringBuffer('^');
+    final normalized = pattern.replaceAll('\\', '/');
+    for (var i = 0; i < normalized.length; i += 1) {
+      final char = normalized[i];
+      if (char == '*') {
+        final nextIsStar =
+            i + 1 < normalized.length && normalized[i + 1] == '*';
+        if (nextIsStar) {
+          buffer.write('.*');
+          i += 1;
+        } else {
+          buffer.write('[^/]*');
+        }
+        continue;
+      }
+      if (char == '?') {
+        buffer.write('[^/]');
+        continue;
+      }
+      if (r'\.[]{}()+-^$|'.contains(char)) {
+        buffer.write('\\$char');
+        continue;
+      }
+      buffer.write(char);
+    }
+    buffer.write(r'$');
+    return RegExp(buffer.toString());
+  }
+
+  static Parameter _purposeParameter() {
+    return Parameter(
+      name: 'purpose',
+      description: 'Optional human-readable purpose shown in approval UI.',
+      schema: Schema(type: SchemaType.STRING),
+      required: false,
+    );
+  }
+
+  Future<void> _notifyFilesChanged() async {
+    final callback = _onFilesChanged;
+    if (callback == null) {
+      return;
+    }
+    await callback();
+  }
+
+  String _resolvePath(String? input) {
+    if (input == null || input.isEmpty) {
+      return _currentCwd;
+    }
+    final expanded = _expandHome(input);
+    if (_isAbsolutePath(expanded)) {
+      return Directory(expanded).absolute.path;
+    }
+    final currentCwd = _currentCwd;
+    final baseUri = Uri.directory(
+      currentCwd.endsWith(Platform.pathSeparator)
+          ? currentCwd
+          : '$currentCwd${Platform.pathSeparator}',
+    );
+    return baseUri.resolve(expanded).toFilePath();
+  }
+
+  String _expandHome(String path) {
+    if (path == '~') {
+      return _homeDirectory();
+    }
+    if (path.startsWith('~/') || path.startsWith('~\\')) {
+      return '${_homeDirectory()}${path.substring(1)}';
+    }
+    return path;
+  }
+
+  bool _isAbsoluteQueryPath(String? path) {
+    if (path == null || path.isEmpty) {
+      return false;
+    }
+    return _isAbsolutePath(_expandHome(path));
+  }
+
+  String _homeDirectory() {
+    if (Platform.isWindows) {
+      return Platform.environment['USERPROFILE'] ?? _currentCwd;
+    }
+    return Platform.environment['HOME'] ?? _currentCwd;
+  }
+
+  String get _currentCwd => _cwd ??= Directory.current.path;
+
+  bool _isAbsolutePath(String path) {
+    if (path.startsWith(Platform.pathSeparator)) {
+      return true;
+    }
+    return RegExp(r'^[A-Za-z]:[\\/]').hasMatch(path);
+  }
+
+  Map<String, dynamic> _invalidArgument(String message) {
+    return <String, dynamic>{
+      'error': <String, dynamic>{
+        'code': 'invalid_argument',
+        'message': message,
+      },
+    };
+  }
+
+  static int _compareEntities(FileSystemEntity a, FileSystemEntity b) {
+    final aIsDir = a is Directory;
+    final bIsDir = b is Directory;
+    if (aIsDir != bIsDir) {
+      return aIsDir ? -1 : 1;
+    }
+    return _basename(
+      a.path,
+    ).toLowerCase().compareTo(_basename(b.path).toLowerCase());
+  }
+
+  static String _basename(String path) {
+    final normalized = path.replaceAll('\\', '/');
+    final trimmed = normalized.endsWith('/') && normalized.length > 1
+        ? normalized.substring(0, normalized.length - 1)
+        : normalized;
+    final index = trimmed.lastIndexOf('/');
+    return index >= 0 ? trimmed.substring(index + 1) : trimmed;
+  }
+
+  static bool _isHidden(String name) {
+    return name.startsWith('.') && name.length > 1;
+  }
+
+  static String _extension(String name) {
+    final index = name.lastIndexOf('.');
+    if (index <= 0 || index == name.length - 1) {
+      return '';
+    }
+    return name.substring(index + 1);
   }
 
   static String? _asString(dynamic value) {
@@ -267,5 +2202,130 @@ class FennFilesTool implements Tool {
       }
     }
     return null;
+  }
+
+  static List<String> _asStringList(dynamic value) {
+    if (value is! List) {
+      return const <String>[];
+    }
+    return value
+        .map((item) => item is String ? item.trim() : '')
+        .where((item) => item.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  String _normalizeSortBy(dynamic value) {
+    final raw = _asString(value)?.trim().toLowerCase();
+    return switch (raw) {
+      'size' => 'size',
+      'time' => 'time',
+      _ => 'name',
+    };
+  }
+
+  String _normalizeSortOrder(dynamic value) {
+    final raw = _asString(value)?.trim().toLowerCase();
+    return raw == 'desc' ? 'desc' : 'asc';
+  }
+
+  List<Map<String, dynamic>> _sortEntries(
+    List<Map<String, dynamic>> entries, {
+    required String sortBy,
+    required String sortOrder,
+  }) {
+    final sorted = List<Map<String, dynamic>>.from(entries);
+    sorted.sort((a, b) {
+      final aIsDir = a['is_dir'] == true;
+      final bIsDir = b['is_dir'] == true;
+      if (sortBy != 'name' && aIsDir != bIsDir) {
+        return aIsDir ? 1 : -1;
+      }
+      final result = switch (sortBy) {
+        'size' => ((a['bytes'] as int?) ?? -1).compareTo(
+          (b['bytes'] as int?) ?? -1,
+        ),
+        'time' => ((a['mtime'] as String?) ?? '').compareTo(
+          (b['mtime'] as String?) ?? '',
+        ),
+        _ => ((a['relative_path'] as String?) ?? '').toLowerCase().compareTo(
+          ((b['relative_path'] as String?) ?? '').toLowerCase(),
+        ),
+      };
+      if (result != 0) {
+        return sortOrder == 'desc' ? -result : result;
+      }
+      if (aIsDir != bIsDir) {
+        return aIsDir ? -1 : 1;
+      }
+      return ((a['relative_path'] as String?) ?? '').toLowerCase().compareTo(
+        ((b['relative_path'] as String?) ?? '').toLowerCase(),
+      );
+    });
+    return sorted;
+  }
+
+  List<Map<String, dynamic>> _compactEntries(
+    List<Map<String, dynamic>> entries,
+  ) {
+    final hasDepthGreaterThanOne = entries.any(
+      (entry) =>
+          (entry['depth'] as int?) != null && (entry['depth'] as int) > 1,
+    );
+    if (hasDepthGreaterThanOne) {
+      return entries;
+    }
+    return entries
+        .map((entry) {
+          if (!entry.containsKey('depth')) {
+            return entry;
+          }
+          final next = Map<String, dynamic>.from(entry);
+          next.remove('depth');
+          return next;
+        })
+        .toList(growable: false);
+  }
+
+  Map<String, dynamic> _withRelativePath(
+    Map<String, dynamic> entry,
+    String absolutePath,
+    String rootPath, {
+    required bool includeRelativePath,
+  }) {
+    if (!includeRelativePath) {
+      return entry;
+    }
+    return <String, dynamic>{
+      ...entry,
+      'relative_path': _relativePath(absolutePath, rootPath),
+    };
+  }
+
+  Map<String, dynamic> _buildEntryMap(
+    FileSystemEntity entity, {
+    required int depth,
+    required bool includeBytes,
+    required bool includeMtime,
+    required bool includeAbsolutePath,
+  }) {
+    final isDir = entity is Directory;
+    final entry = <String, dynamic>{if (isDir) 'is_dir': true};
+    if (includeAbsolutePath) {
+      entry['path'] = entity.path;
+    }
+    if (depth > 0) {
+      entry['depth'] = depth;
+    }
+    if (!includeBytes && !includeMtime) {
+      return entry;
+    }
+    final stat = entity.statSync();
+    if (includeBytes) {
+      entry['bytes'] = stat.size;
+    }
+    if (includeMtime) {
+      entry['mtime'] = stat.modified.toUtc().toIso8601String();
+    }
+    return entry;
   }
 }

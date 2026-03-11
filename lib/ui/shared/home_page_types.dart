@@ -1,7 +1,5 @@
 part of 'home_page.dart';
 
-enum _ListSortColumn { name, createdTime, updatedTime, size }
-
 class _DragPayload {
   const _DragPayload({required this.paths});
 

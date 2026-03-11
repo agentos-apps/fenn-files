@@ -21,6 +21,26 @@ class FileOpenService {
   FileOpenService._();
 
   static const MethodChannel _channel = MethodChannel('fenn_files/file_open');
+  static final Map<String, Future<List<OpenWithApp>>> _openWithAppsCache =
+      <String, Future<List<OpenWithApp>>>{};
+  static Future<List<OpenWithApp>>? _terminalAppsFuture;
+
+  static String _openWithCacheKey(String path) {
+    if (Directory(path).existsSync()) {
+      return 'dir';
+    }
+
+    final normalizedPath = path.trim().toLowerCase();
+    final separatorIndex = normalizedPath.lastIndexOf(Platform.pathSeparator);
+    final fileName = separatorIndex >= 0
+        ? normalizedPath.substring(separatorIndex + 1)
+        : normalizedPath;
+    final dotIndex = fileName.lastIndexOf('.');
+    if (dotIndex > 0 && dotIndex < fileName.length - 1) {
+      return 'ext:${fileName.substring(dotIndex + 1)}';
+    }
+    return 'file:$fileName';
+  }
 
   static Future<bool> open(String path) async {
     if (!File(path).existsSync() && !Directory(path).existsSync()) {
@@ -64,36 +84,86 @@ class FileOpenService {
     return false;
   }
 
+  static Future<bool> openPathForTool({
+    required String path,
+    required Future<bool> Function(String path) openDirectoryInApp,
+    Future<bool> Function(String path)? openFilePath,
+  }) async {
+    if (Directory(path).existsSync()) {
+      return openDirectoryInApp(path);
+    }
+    return (openFilePath ?? open)(path);
+  }
+
   static Future<List<OpenWithApp>> listOpenWithApps(String path) async {
     if (!Platform.isMacOS) {
       return const <OpenWithApp>[];
     }
 
-    try {
-      final raw = await _channel.invokeMethod<List<dynamic>>(
-        'listOpenWithApps',
-        {'path': path},
-      );
-      if (raw == null) {
+    final cacheKey = _openWithCacheKey(path);
+    return _openWithAppsCache.putIfAbsent(cacheKey, () async {
+      try {
+        final raw = await _channel.invokeMethod<List<dynamic>>(
+          'listOpenWithApps',
+          {'path': path},
+        );
+        if (raw == null) {
+          return const <OpenWithApp>[];
+        }
+        return raw
+            .map((item) => item as Map<dynamic, dynamic>)
+            .map(
+              (item) => OpenWithApp(
+                name: (item['name'] ?? '').toString(),
+                path: (item['path'] ?? '').toString(),
+                version: (item['version'] ?? '').toString().trim().isEmpty
+                    ? null
+                    : (item['version'] ?? '').toString().trim(),
+                isDefault: item['isDefault'] == true,
+              ),
+            )
+            .where((item) => item.name.isNotEmpty && item.path.isNotEmpty)
+            .toList(growable: false);
+      } catch (_) {
+        _openWithAppsCache.remove(cacheKey);
         return const <OpenWithApp>[];
       }
-      return raw
-          .map((item) => item as Map<dynamic, dynamic>)
-          .map(
-            (item) => OpenWithApp(
-              name: (item['name'] ?? '').toString(),
-              path: (item['path'] ?? '').toString(),
-              version: (item['version'] ?? '').toString().trim().isEmpty
-                  ? null
-                  : (item['version'] ?? '').toString().trim(),
-              isDefault: item['isDefault'] == true,
-            ),
-          )
-          .where((item) => item.name.isNotEmpty && item.path.isNotEmpty)
-          .toList();
-    } catch (_) {
+    });
+  }
+
+  static Future<List<OpenWithApp>> listTerminalApps() async {
+    if (!Platform.isMacOS) {
       return const <OpenWithApp>[];
     }
+
+    final future = _terminalAppsFuture ??= () async {
+      try {
+        final raw = await _channel.invokeMethod<List<dynamic>>(
+          'listTerminalApps',
+        );
+        if (raw == null) {
+          return const <OpenWithApp>[];
+        }
+        return raw
+            .map((item) => item as Map<dynamic, dynamic>)
+            .map(
+              (item) => OpenWithApp(
+                name: (item['name'] ?? '').toString(),
+                path: (item['path'] ?? '').toString(),
+                version: (item['version'] ?? '').toString().trim().isEmpty
+                    ? null
+                    : (item['version'] ?? '').toString().trim(),
+                isDefault: item['isDefault'] == true,
+              ),
+            )
+            .where((item) => item.name.isNotEmpty && item.path.isNotEmpty)
+            .toList(growable: false);
+      } catch (_) {
+        _terminalAppsFuture = null;
+        return const <OpenWithApp>[];
+      }
+    }();
+    return future;
   }
 
   static Future<bool> openWith({
@@ -118,6 +188,50 @@ class FileOpenService {
 
     try {
       final result = await Process.run(appPath, <String>[path]);
+      return result.exitCode == 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> openDirectoryInTerminal({
+    required String directoryPath,
+    required String appPath,
+  }) async {
+    if (!Directory(directoryPath).existsSync()) {
+      return false;
+    }
+
+    if (!Platform.isMacOS) {
+      return false;
+    }
+
+    try {
+      final escapedPath = directoryPath.replaceAll("'", r"'\''");
+      final command = "cd '$escapedPath'; clear";
+      final appName = appPath.toLowerCase().contains('iterm')
+          ? 'iTerm'
+          : 'Terminal';
+      final appleScript = appName == 'iTerm'
+          ? '''
+tell application "iTerm"
+  activate
+  create window with default profile command "$command"
+end tell
+'''
+          : '''
+tell application "Terminal"
+  if not (exists window 1) then
+    reopen
+  end if
+  activate
+  do script "$command" in window 1
+end tell
+''';
+      final result = await Process.run('osascript', <String>[
+        '-e',
+        appleScript,
+      ]);
       return result.exitCode == 0;
     } catch (_) {
       return false;

@@ -192,6 +192,9 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
                   Expanded(
                     child: _miniTab(
                       label: labels[tab]!,
+                      leadingIcon: tab == SidePanelTab.aiChat
+                          ? CupertinoIcons.sparkles
+                          : null,
                       selected: state.activeRightTab == tab,
                       onTap: () => state.openPanelTab(tab),
                       colors: colors,
@@ -359,6 +362,7 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
     return switch (kind) {
       _PreviewKind.image => _buildImagePreview(path: path, colors: colors),
       _PreviewKind.text => _buildTextPreview(path: path, colors: colors),
+      _PreviewKind.pdf => _buildPdfPreview(path: path, entry: entry, colors: colors),
       _PreviewKind.archive => _buildZipPreview(path: path, colors: colors),
       _PreviewKind.quickLook => _buildQuickLookPreview(
         path: path,
@@ -503,6 +507,90 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
                 errorBuilder: (context, error, stackTrace) =>
                     _buildPdfFallback(entry: entry, colors: colors),
               ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPdfPreview({
+    required String path,
+    required FsEntry entry,
+    required BlueBizColors colors,
+  }) {
+    _compactPreviewFutureCache(_pdfPreviewFutures);
+    final previewFuture = _pdfPreviewFutures.putIfAbsent(
+      path,
+      () => PdfPreviewService.renderPreviewPages(path),
+    );
+
+    return FutureBuilder<List<String>>(
+      future: previewFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+        }
+
+        final pagePaths = snapshot.data ?? const <String>[];
+        if (pagePaths.isEmpty) {
+          return _buildQuickLookPreview(
+            path: path,
+            entry: entry,
+            colors: colors,
+          );
+        }
+
+        return Container(
+          color: colors.surface.withAlpha(120),
+          child: ScrollConfiguration(
+            behavior: const MaterialScrollBehavior().copyWith(
+              scrollbars: false,
+            ),
+            child: ListView.separated(
+              padding: const EdgeInsets.all(12),
+              itemCount: pagePaths.length,
+              separatorBuilder: (context, index) => const SizedBox(height: 12),
+              itemBuilder: (context, index) {
+                final pageNumber = index + 1;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Page $pageNumber',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colors.subtleText,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: colors.divider),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withAlpha(12),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.file(
+                          File(pagePaths[index]),
+                          fit: BoxFit.fitWidth,
+                          errorBuilder: (context, error, stackTrace) =>
+                              _buildPdfFallback(entry: entry, colors: colors),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         );
@@ -1078,8 +1166,8 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
     if (textExts.contains(ext)) {
       return _PreviewKind.text;
     }
+    const pdfExts = <String>{'pdf'};
     const quickLookDocExts = <String>{
-      'pdf',
       'doc',
       'docx',
       'xls',
@@ -1094,6 +1182,9 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
 
     if (archiveExts.contains(ext)) {
       return _PreviewKind.archive;
+    }
+    if (pdfExts.contains(ext)) {
+      return _PreviewKind.pdf;
     }
     if (quickLookDocExts.contains(ext)) {
       return _PreviewKind.quickLook;
@@ -1425,10 +1516,12 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
 
   Widget _miniTab({
     required String label,
+    IconData? leadingIcon,
     required bool selected,
     required VoidCallback onTap,
     required BlueBizColors colors,
   }) {
+    final textColor = selected ? colors.highlightText : colors.subtleText;
     return InkWell(
       borderRadius: BorderRadius.circular(8),
       onTap: onTap,
@@ -1440,15 +1533,26 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
           borderRadius: BorderRadius.circular(8),
         ),
         child: Center(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12,
-              color: selected ? colors.highlightText : colors.subtleText,
-              fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (leadingIcon != null) ...[
+                Icon(leadingIcon, size: 12, color: colors.accent),
+                const SizedBox(width: 4),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: textColor,
+                    fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1802,6 +1906,7 @@ enum _PreviewKind {
   folder,
   image,
   text,
+  pdf,
   archive,
   quickLook,
   audio,

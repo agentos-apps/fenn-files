@@ -71,3 +71,36 @@ flutter run -d macos
 flutter run -d windows
 flutter run -d linux
 ```
+
+## 构建发布版本
+
+构建 macOS 的 release 应用：
+
+```bash
+flutter build macos --release
+```
+
+生成的应用包位于：
+
+```text
+build/macos/Build/Products/Release/
+```
+
+## 打包 DMG
+
+在完成 macOS release 构建后，可执行以下命令生成 DMG 安装包：
+
+```bash
+bash tool/build_dmg.sh
+```
+
+脚本会将 release 应用打包为带版本号的 DMG，文件名类似：
+
+```text
+build/FennFiles-installer-<version>.dmg
+```
+
+说明：
+- 该打包步骤仅适用于 macOS。
+- 运行脚本前需要先执行 `flutter build macos --release`。
+- 版本号从 `pubspec.yaml` 中读取。

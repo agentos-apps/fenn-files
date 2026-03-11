@@ -16,6 +16,8 @@ import '../../models/enums.dart';
 import '../../models/fs_entry.dart';
 import '../../services/file_open_service.dart';
 import '../../services/file_metadata_service.dart';
+import '../../services/file_icon_service.dart';
+import '../../services/pdf_preview_service.dart';
 import '../../state/explorer_state.dart';
 import 'theme/blue_biz_colors.dart';
 import 'widgets/agent_chat_panel.dart';
@@ -137,6 +139,8 @@ class _SharedHomePageState extends State<SharedHomePage> {
       <String, Future<String>>{};
   final Map<String, Future<String?>> _quickLookThumbnailFutures =
       <String, Future<String?>>{};
+  final Map<String, Future<List<String>>> _pdfPreviewFutures =
+      <String, Future<List<String>>>{};
   final Map<String, Future<_ZipPreviewInfo>> _zipPreviewFutures =
       <String, Future<_ZipPreviewInfo>>{};
   VideoPlayerController? _previewMediaController;
@@ -148,11 +152,9 @@ class _SharedHomePageState extends State<SharedHomePage> {
   bool _isVolumeSectionCollapsed = false;
   late String _defaultFolderPath;
   String _typeAheadBuffer = '';
-  _ListSortColumn _sortColumn = _ListSortColumn.name;
-  bool _sortAscending = true;
   List<FsEntry>? _sortedEntriesCache;
   List<FsEntry>? _sortedEntriesSourceRef;
-  _ListSortColumn? _sortedEntriesSortColumn;
+  FolderListSortColumn? _sortedEntriesSortColumn;
   bool? _sortedEntriesSortAscending;
   List<double> _listColumnRatios = <double>[0.42, 0.22, 0.22, 0.14];
   double _gridViewportWidth = 0;
@@ -166,6 +168,18 @@ class _SharedHomePageState extends State<SharedHomePage> {
       return colors.hover.withAlpha(18);
     }
     return Colors.transparent;
+  }
+
+  bool _isEntryPendingCut(String path) {
+    return widget.state.isPathPendingCut(path);
+  }
+
+  Color _entryNameColor(BlueBizColors colors, String path) {
+    if (!_isEntryPendingCut(path)) {
+      return colors.fileNameText;
+    }
+    return Color.lerp(colors.fileNameText, colors.subtleText, 0.92) ??
+        colors.subtleText;
   }
 
   bool _isMultiSelectModifierPressed() {
@@ -481,6 +495,10 @@ class _SharedHomePageState extends State<SharedHomePage> {
         _selectionSizeFutures.clear();
         _kindLabelFutures.clear();
         _pathMetaFutures.clear();
+        _sortedEntriesCache = null;
+        _sortedEntriesSourceRef = null;
+        _sortedEntriesSortColumn = null;
+        _sortedEntriesSortAscending = null;
         _disposePreviewMediaController();
       }
       if (_addressController.text != tab.currentPath) {
@@ -540,9 +558,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
   }
 
   void _resyncKeyboardStateSafely() {
-    unawaited(
-      HardwareKeyboard.instance.syncKeyboardState().catchError((_) {}),
-    );
+    unawaited(HardwareKeyboard.instance.syncKeyboardState().catchError((_) {}));
   }
 
   @override

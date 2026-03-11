@@ -2,7 +2,9 @@ import Cocoa
 import CoreServices
 import FlutterMacOS
 
-class MainFlutterWindow: NSWindow {
+class MainFlutterWindow: NSWindow, NSWindowDelegate {
+  private let terminalLauncherPrefix = "fenn-terminal-launch-"
+
   private func resolveFileDates(path: String) -> [String: Int64] {
     let fileURL = URL(fileURLWithPath: path)
     var output: [String: Int64] = [:]
@@ -23,6 +25,268 @@ class MainFlutterWindow: NSWindow {
     return output
   }
 
+  private func shellQuoted(_ value: String) -> String {
+    return "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
+  }
+
+  private func appleScriptQuoted(_ value: String) -> String {
+    return value
+      .replacingOccurrences(of: "\\", with: "\\\\")
+      .replacingOccurrences(of: "\"", with: "\\\"")
+  }
+
+  private func runAppleScript(_ source: String) -> Bool {
+    var error: NSDictionary?
+    guard let script = NSAppleScript(source: source) else {
+      return false
+    }
+    script.executeAndReturnError(&error)
+    return error == nil
+  }
+
+  private func openDirectoryInSupportedTerminalApp(
+    directoryPath: String,
+    appURL: URL
+  ) -> Bool {
+    let appInfo = self.appInfo(for: appURL)
+    let bundleId = appInfo.bundleId?.lowercased() ?? ""
+    let command = "cd \(shellQuoted(directoryPath)); clear; exec \(shellQuoted(ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh")) -l"
+    let escapedCommand = appleScriptQuoted(command)
+
+    if bundleId == "com.apple.terminal" {
+      let script = """
+        tell application id "com.apple.Terminal"
+          activate
+          do script "\(escapedCommand)"
+        end tell
+        """
+      return runAppleScript(script)
+    }
+
+    if bundleId == "com.googlecode.iterm2" || bundleId == "com.iterm2" {
+      let script = """
+        tell application id "\(appleScriptQuoted(appInfo.bundleId ?? "com.googlecode.iterm2"))"
+          activate
+          create window with default profile command "\(escapedCommand)"
+        end tell
+        """
+      return runAppleScript(script)
+    }
+
+    return false
+  }
+
+  private func cleanupStaleTerminalLaunchers() {
+    let tempURL = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+    guard let contents = try? FileManager.default.contentsOfDirectory(
+      at: tempURL,
+      includingPropertiesForKeys: [.contentModificationDateKey],
+      options: [.skipsHiddenFiles])
+    else {
+      return
+    }
+
+    let expirationDate = Date().addingTimeInterval(-24 * 60 * 60)
+    for url in contents where url.lastPathComponent.hasPrefix(terminalLauncherPrefix) {
+      let resourceValues = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+      let modifiedAt = resourceValues?.contentModificationDate ?? .distantPast
+      if modifiedAt < expirationDate {
+        try? FileManager.default.removeItem(at: url)
+      }
+    }
+  }
+
+  private func terminalQueryScriptURL() throws -> URL {
+    cleanupStaleTerminalLaunchers()
+    let directoryURL = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+      .appendingPathComponent("fenn-terminal-query", isDirectory: true)
+    try FileManager.default.createDirectory(
+      at: directoryURL,
+      withIntermediateDirectories: true,
+      attributes: nil)
+    let scriptURL = directoryURL.appendingPathComponent("query.command")
+    if !FileManager.default.fileExists(atPath: scriptURL.path) {
+      let script = "#!/bin/zsh\nexit 0\n"
+      try script.write(to: scriptURL, atomically: true, encoding: .utf8)
+      try FileManager.default.setAttributes(
+        [.posixPermissions: NSNumber(value: Int16(0o755))],
+        ofItemAtPath: scriptURL.path)
+    }
+    return scriptURL
+  }
+
+  private func terminalLauncherScriptURL(directoryPath: String) throws -> URL {
+    cleanupStaleTerminalLaunchers()
+    let launcherDirectory = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+      .appendingPathComponent("\(terminalLauncherPrefix)\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(
+      at: launcherDirectory,
+      withIntermediateDirectories: true,
+      attributes: nil)
+    let scriptURL = launcherDirectory.appendingPathComponent("open.command")
+    let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+    let script = """
+      #!/bin/zsh
+      cd \(shellQuoted(directoryPath)) || exit 1
+      clear
+      exec \(shellQuoted(shell)) -l
+      """
+    try script.write(to: scriptURL, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes(
+      [.posixPermissions: NSNumber(value: Int16(0o755))],
+      ofItemAtPath: scriptURL.path)
+    return scriptURL
+  }
+
+  private func orderedAppDictionaries(
+    for fileURL: URL
+  ) -> [[String: Any]] {
+    let defaultAppURL: URL? = {
+      if #available(macOS 12.0, *) {
+        return NSWorkspace.shared.urlForApplication(toOpen: fileURL)
+      }
+      let legacy = LSCopyDefaultApplicationURLForURL(fileURL as CFURL, .all, nil)?
+        .takeRetainedValue() as URL?
+      return legacy
+    }()
+    let appURLs: [URL]
+    if #available(macOS 12.0, *) {
+      appURLs = NSWorkspace.shared.urlsForApplications(toOpen: fileURL)
+    } else {
+      let legacy = LSCopyApplicationURLsForURL(fileURL as CFURL, .all)?
+        .takeRetainedValue() as? [URL]
+      appURLs = legacy ?? []
+    }
+
+    var orderedURLs = [URL]()
+    if let defaultAppURL {
+      orderedURLs.append(defaultAppURL)
+    }
+    for url in appURLs where url.path != defaultAppURL?.path {
+      orderedURLs.append(url)
+    }
+
+    var seen = Set<String>()
+    return orderedURLs.compactMap { url in
+      let appInfo = self.appInfo(for: url)
+      let appPath = url.path
+      if seen.contains(appPath) {
+        return nil
+      }
+      seen.insert(appPath)
+      return [
+        "name": appInfo.name,
+        "path": appPath,
+        "version": appInfo.version ?? "",
+        "isDefault": appPath == defaultAppURL?.path,
+      ]
+    }
+  }
+
+  private func appInfo(
+    for appURL: URL
+  ) -> (name: String, version: String?, bundleId: String?, executableName: String?) {
+    let appPath = appURL.path
+    let name = (try? appURL.resourceValues(forKeys: [.localizedNameKey]).localizedName)
+      ?? appURL.deletingPathExtension().lastPathComponent
+    let bundle = Bundle(path: appPath)
+    let version = (bundle?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+      ?? (bundle?.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
+    let bundleId = bundle?.bundleIdentifier
+    let executableName = bundle?.object(forInfoDictionaryKey: "CFBundleExecutable") as? String
+    return (
+      name: name,
+      version: version,
+      bundleId: bundleId,
+      executableName: executableName
+    )
+  }
+
+  private func isTerminalApp(_ appURL: URL) -> Bool {
+    let appPath = appURL.path
+    guard let bundle = Bundle(path: appPath),
+          let info = bundle.infoDictionary else {
+      return false
+    }
+
+    let appInfo = self.appInfo(for: appURL)
+    let lowerName = appInfo.name.lowercased()
+
+    if let documentTypes = info["CFBundleDocumentTypes"] as? [[String: Any]] {
+      for documentType in documentTypes {
+        let role = (documentType["CFBundleTypeRole"] as? String)?.lowercased() ?? ""
+        let contentTypes = (documentType["LSItemContentTypes"] as? [String]) ?? []
+        if role == "shell" {
+          return true
+        }
+        if contentTypes.contains("public.directory") &&
+            (lowerName.contains("terminal") || lowerName.contains("iterm") || lowerName.contains("warp")) {
+          return true
+        }
+        if contentTypes.contains("com.apple.terminal.shell-script") {
+          return true
+        }
+      }
+    }
+
+    if let services = info["NSServices"] as? [[String: Any]] {
+      for service in services {
+        let sendFileTypes = (service["NSSendFileTypes"] as? [String]) ?? []
+        let menuItem = ((service["NSMenuItem"] as? [String: Any])?["default"] as? String)?.lowercased() ?? ""
+        let portName = (service["NSPortName"] as? String)?.lowercased() ?? ""
+        if sendFileTypes.contains("public.directory") &&
+            (menuItem.contains("terminal") || portName.contains("terminal")) {
+          return true
+        }
+      }
+    }
+
+    return false
+  }
+
+  private func orderedTerminalAppDictionaries() throws -> [[String: Any]] {
+    let scriptURL = try self.terminalQueryScriptURL()
+    let defaultAppURL: URL? = {
+      if #available(macOS 12.0, *) {
+        return NSWorkspace.shared.urlForApplication(toOpen: scriptURL)
+      }
+      let legacy = LSCopyDefaultApplicationURLForURL(scriptURL as CFURL, .all, nil)?
+        .takeRetainedValue() as URL?
+      return legacy
+    }()
+
+    let launchServiceApps = self.orderedAppDictionaries(for: scriptURL)
+      .compactMap { item -> URL? in
+        guard let path = item["path"] as? String else {
+          return nil
+        }
+        return URL(fileURLWithPath: path)
+      }
+      .filter { self.isTerminalApp($0) }
+
+    var orderedURLs = [URL]()
+    if let defaultAppURL, self.isTerminalApp(defaultAppURL) {
+      orderedURLs.append(defaultAppURL)
+    }
+    orderedURLs.append(contentsOf: launchServiceApps)
+
+    var seen = Set<String>()
+    return orderedURLs.compactMap { url in
+      let path = url.path
+      if seen.contains(path) {
+        return nil
+      }
+      seen.insert(path)
+      let appInfo = self.appInfo(for: url)
+      return [
+        "name": appInfo.name,
+        "path": path,
+        "version": appInfo.version ?? "",
+        "isDefault": path == defaultAppURL?.path,
+      ]
+    }
+  }
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
@@ -32,6 +296,7 @@ class MainFlutterWindow: NSWindow {
     self.titlebarAppearsTransparent = true
     self.styleMask.insert(.fullSizeContentView)
     self.isMovableByWindowBackground = true
+    self.delegate = self
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     let iconChannel = FlutterMethodChannel(
@@ -69,67 +334,33 @@ class MainFlutterWindow: NSWindow {
       name: "fenn_files/file_open",
       binaryMessenger: flutterViewController.engine.binaryMessenger)
     fileOpenChannel.setMethodCallHandler { call, result in
-      guard let args = call.arguments as? [String: Any],
-            let path = args["path"] as? String else {
-        result(false)
-        return
-      }
+      let args = call.arguments as? [String: Any] ?? [:]
 
       switch call.method {
       case "openFile":
+        guard let path = args["path"] as? String else {
+          result(false)
+          return
+        }
         result(NSWorkspace.shared.openFile(path))
       case "listOpenWithApps":
+        guard let path = args["path"] as? String else {
+          result([[String: Any]]())
+          return
+        }
         let fileURL = URL(fileURLWithPath: path)
-        let defaultAppURL: URL? = {
-          if #available(macOS 12.0, *) {
-            return NSWorkspace.shared.urlForApplication(toOpen: fileURL)
-          }
-          let legacy = LSCopyDefaultApplicationURLForURL(fileURL as CFURL, .all, nil)?
-            .takeRetainedValue() as URL?
-          return legacy
-        }()
-        let appURLs: [URL]
-        if #available(macOS 12.0, *) {
-          appURLs = NSWorkspace.shared.urlsForApplications(toOpen: fileURL)
-        } else {
-          let legacy = LSCopyApplicationURLsForURL(fileURL as CFURL, .all)?
-            .takeRetainedValue() as? [URL]
-          appURLs = legacy ?? []
+        result(self.orderedAppDictionaries(for: fileURL))
+      case "listTerminalApps":
+        do {
+          result(try self.orderedTerminalAppDictionaries())
+        } catch {
+          result([[String: Any]]())
         }
-
-        var orderedURLs = [URL]()
-        if let defaultAppURL {
-          orderedURLs.append(defaultAppURL)
-        }
-        for url in appURLs {
-          if url.path == defaultAppURL?.path {
-            continue
-          }
-          orderedURLs.append(url)
-        }
-
-        var seen = Set<String>()
-        let apps: [[String: Any]] = orderedURLs.compactMap { url in
-          let appPath = url.path
-          if seen.contains(appPath) {
-            return nil
-          }
-          seen.insert(appPath)
-          let name = (try? url.resourceValues(forKeys: [.localizedNameKey]).localizedName)
-            ?? url.deletingPathExtension().lastPathComponent
-          let bundle = Bundle(path: appPath)
-          let version = (bundle?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
-            ?? (bundle?.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
-          return [
-            "name": name,
-            "path": appPath,
-            "version": version ?? "",
-            "isDefault": appPath == defaultAppURL?.path,
-          ]
-        }
-        result(apps)
       case "openFileWithApp":
-        guard let appPath = args["appPath"] as? String else {
+        guard
+          let path = args["path"] as? String,
+          let appPath = args["appPath"] as? String
+        else {
           result(false)
           return
         }
@@ -138,6 +369,45 @@ class MainFlutterWindow: NSWindow {
         let config = NSWorkspace.OpenConfiguration()
         NSWorkspace.shared.open([fileURL], withApplicationAt: appURL, configuration: config) { _, error in
           result(error == nil)
+        }
+      case "openDirectoryInTerminal":
+        guard
+          let appPath = args["appPath"] as? String,
+          let directoryPath = args["directoryPath"] as? String
+        else {
+          result(false)
+          return
+        }
+        do {
+          let appURL = URL(fileURLWithPath: appPath)
+          let appInfo = self.appInfo(for: appURL)
+          let bundleId = appInfo.bundleId?.lowercased() ?? ""
+          if bundleId == "com.apple.terminal" {
+            result(self.openDirectoryInSupportedTerminalApp(
+              directoryPath: directoryPath,
+              appURL: appURL))
+            return
+          }
+          if bundleId == "com.googlecode.iterm2" || bundleId == "com.iterm2" {
+            result(self.openDirectoryInSupportedTerminalApp(
+              directoryPath: directoryPath,
+              appURL: appURL))
+            return
+          }
+          if self.openDirectoryInSupportedTerminalApp(
+            directoryPath: directoryPath,
+            appURL: appURL)
+          {
+            result(true)
+            return
+          }
+          let scriptURL = try self.terminalLauncherScriptURL(directoryPath: directoryPath)
+          let config = NSWorkspace.OpenConfiguration()
+          NSWorkspace.shared.open([scriptURL], withApplicationAt: appURL, configuration: config) { _, error in
+            result(error == nil)
+          }
+        } catch {
+          result(false)
         }
       default:
         result(FlutterMethodNotImplemented)
@@ -174,6 +444,35 @@ class MainFlutterWindow: NSWindow {
       result(dataByPath)
     }
 
+    let pdfPreviewChannel = FlutterMethodChannel(
+      name: "fenn_files/pdf_preview",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    pdfPreviewChannel.setMethodCallHandler { call, result in
+      guard call.method == "renderPdfPreview" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard
+        let args = call.arguments as? [String: Any],
+        let path = args["path"] as? String
+      else {
+        result([String]())
+        return
+      }
+
+      DispatchQueue.global(qos: .userInitiated).async {
+        let paths = PdfPreviewRenderer.renderPages(path: path)
+        DispatchQueue.main.async {
+          result(paths)
+        }
+      }
+    }
+
     super.awakeFromNib()
+  }
+
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    sender.miniaturize(nil)
+    return false
   }
 }

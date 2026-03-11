@@ -7,6 +7,7 @@ import '../models/enums.dart';
 import '../models/explorer_tab.dart';
 import '../models/fs_entry.dart';
 import '../models/pending_clipboard.dart';
+import '../persistence/folder_view_state_store.dart';
 import '../services/file_metadata_service.dart';
 import '../services/indexing/folder_index_service.dart';
 import '../services/indexing/operation_log_service.dart';
@@ -20,8 +21,10 @@ class ExplorerState extends ChangeNotifier {
     required bool initialShowHidden,
     FolderIndexService? folderIndexService,
     OperationLogService? operationLogService,
+    FolderViewStateStore? folderViewStateStore,
   }) : _folderIndexService = folderIndexService ?? FolderIndexService(),
-       _operationLogService = operationLogService ?? OperationLogService() {
+       _operationLogService = operationLogService ?? OperationLogService(),
+       _folderViewStateStore = folderViewStateStore ?? FolderViewStateStore() {
     _tabs.add(
       ExplorerTab.folder(title: folderName(initialPath), path: initialPath),
     );
@@ -35,12 +38,14 @@ class ExplorerState extends ChangeNotifier {
   final String userHomePath;
   final FolderIndexService _folderIndexService;
   final OperationLogService _operationLogService;
+  final FolderViewStateStore _folderViewStateStore;
 
   final List<ExplorerTab> _tabs = <ExplorerTab>[];
   final List<ExplorerTab> _closedTabs = <ExplorerTab>[];
   final Map<String, List<FsEntry>> _entriesByTabId = <String, List<FsEntry>>{};
   final Map<String, String?> _errorsByTabId = <String, String?>{};
   final Map<String, bool> _loadingByTabId = <String, bool>{};
+  final List<_UndoOperation> _undoStack = <_UndoOperation>[];
   List<String>? _quickAccessPathsCache;
   List<String>? _externalVolumePathsCache;
   DateTime? _externalVolumePathsCachedAt;
@@ -69,6 +74,7 @@ class ExplorerState extends ChangeNotifier {
       _entriesByTabId[activeTab.id] ?? const <FsEntry>[];
   bool get isActiveLoading => _loadingByTabId[activeTab.id] ?? false;
   bool get hasActiveError => (_errorsByTabId[activeTab.id] ?? '').isNotEmpty;
+  bool get canUndoLastOperation => _undoStack.isNotEmpty;
 
   bool get isFolderTab => activeTab.kind == ExplorerTabKind.folder;
 
@@ -98,6 +104,7 @@ class ExplorerState extends ChangeNotifier {
     notifyListeners();
 
     try {
+      await _restoreFolderViewState(tabId: tabId, path: path);
       final directory = Directory(path);
       final exists = await directory.exists();
       if (!exists) {
@@ -310,8 +317,29 @@ class ExplorerState extends ChangeNotifier {
     if (!isFolderTab) {
       return;
     }
+    if (activeTab.viewMode == mode) {
+      return;
+    }
     activeTab.viewMode = mode;
     notifyListeners();
+    unawaited(_persistFolderViewState(activeTab));
+  }
+
+  void setListSort({
+    required FolderListSortColumn column,
+    required bool ascending,
+  }) {
+    if (!isFolderTab) {
+      return;
+    }
+    if (activeTab.listSortColumn == column &&
+        activeTab.listSortAscending == ascending) {
+      return;
+    }
+    activeTab.listSortColumn = column;
+    activeTab.listSortAscending = ascending;
+    notifyListeners();
+    unawaited(_persistFolderViewState(activeTab));
   }
 
   void setFilter(String value) {
@@ -365,6 +393,13 @@ class ExplorerState extends ChangeNotifier {
     final newPath = '$parent/$nextName';
     try {
       await oldEntity.rename(newPath);
+      _pushUndo(
+        _UndoOperation.move(
+          entries: <_UndoPathPair>[
+            _UndoPathPair(fromPath: entry.path, toPath: newPath),
+          ],
+        ),
+      );
       unawaited(
         _operationLogService.log(
           folderPath: parent,
@@ -433,6 +468,7 @@ class ExplorerState extends ChangeNotifier {
     final targetPath = '${activeTab.currentPath}/$name';
     try {
       await Directory(targetPath).create(recursive: true);
+      _pushUndo(_UndoOperation.deleteCreated(paths: <String>[targetPath]));
       unawaited(
         _operationLogService.log(
           folderPath: activeTab.currentPath,
@@ -461,6 +497,108 @@ class ExplorerState extends ChangeNotifier {
   void setClipboard(List<String> paths, ClipboardAction action) {
     pendingClipboard = PendingClipboard(paths: paths, action: action);
     notifyListeners();
+  }
+
+  bool get hasPasteableClipboard {
+    final clipboard = pendingClipboard;
+    if (clipboard == null || !isFolderTab) {
+      return false;
+    }
+    return clipboard.paths.any(
+      (path) =>
+          FileSystemEntity.typeSync(path) != FileSystemEntityType.notFound,
+    );
+  }
+
+  bool isPathPendingCut(String path) {
+    final clipboard = pendingClipboard;
+    if (clipboard == null || clipboard.action != ClipboardAction.cut) {
+      return false;
+    }
+    return clipboard.paths.contains(path);
+  }
+
+  Future<int> undoLastOperation() async {
+    if (_undoStack.isEmpty) {
+      return 0;
+    }
+
+    final operation = _undoStack.removeLast();
+    var affectedCount = 0;
+
+    switch (operation.kind) {
+      case _UndoOperationKind.deleteCreated:
+        for (final path in operation.paths) {
+          final type = FileSystemEntity.typeSync(path);
+          if (type == FileSystemEntityType.notFound) {
+            continue;
+          }
+          if (type == FileSystemEntityType.directory) {
+            await Directory(path).delete(recursive: true);
+          } else {
+            await File(path).delete();
+          }
+          affectedCount += 1;
+        }
+        break;
+      case _UndoOperationKind.move:
+        for (final pair in operation.pathPairs) {
+          final type = FileSystemEntity.typeSync(pair.toPath);
+          if (type == FileSystemEntityType.notFound) {
+            continue;
+          }
+          if (FileSystemEntity.typeSync(pair.fromPath) !=
+              FileSystemEntityType.notFound) {
+            continue;
+          }
+          if (type == FileSystemEntityType.directory) {
+            await Directory(pair.toPath).rename(pair.fromPath);
+          } else {
+            await File(pair.toPath).rename(pair.fromPath);
+          }
+          affectedCount += 1;
+        }
+        break;
+    }
+
+    if (affectedCount > 0) {
+      await loadEntriesForActiveTab();
+      notifyListeners();
+    }
+    return affectedCount;
+  }
+
+  Future<int> pasteClipboardToCurrentDirectory() async {
+    if (!isFolderTab) {
+      return 0;
+    }
+    final clipboard = pendingClipboard;
+    if (clipboard == null) {
+      return 0;
+    }
+
+    final targetDirectoryPath = activeTab.currentPath;
+    var affectedCount = 0;
+    if (clipboard.action == ClipboardAction.cut) {
+      affectedCount = await movePathsToDirectory(
+        sourcePaths: clipboard.paths,
+        targetDirectoryPath: targetDirectoryPath,
+      );
+      if (affectedCount > 0) {
+        pendingClipboard = null;
+        notifyListeners();
+      }
+      return affectedCount;
+    }
+
+    affectedCount = await copyPathsToDirectory(
+      sourcePaths: clipboard.paths,
+      targetDirectoryPath: targetDirectoryPath,
+    );
+    if (affectedCount > 0) {
+      notifyListeners();
+    }
+    return affectedCount;
   }
 
   void openProperty(String? path) {
@@ -656,6 +794,7 @@ class ExplorerState extends ChangeNotifier {
     }
 
     var movedCount = 0;
+    final movedPairs = <_UndoPathPair>[];
     for (final sourcePath in sourcePaths.toSet()) {
       final type = FileSystemEntity.typeSync(sourcePath);
       if (type == FileSystemEntityType.notFound) {
@@ -683,6 +822,9 @@ class ExplorerState extends ChangeNotifier {
         } else {
           await File(sourcePath).rename(destinationPath);
         }
+        movedPairs.add(
+          _UndoPathPair(fromPath: sourcePath, toPath: destinationPath),
+        );
         unawaited(
           _operationLogService.log(
             folderPath: targetDirectoryPath,
@@ -712,8 +854,88 @@ class ExplorerState extends ChangeNotifier {
       }
     }
 
+    if (movedPairs.isNotEmpty) {
+      _pushUndo(_UndoOperation.move(entries: movedPairs));
+    }
     await loadEntriesForActiveTab();
     return movedCount;
+  }
+
+  Future<int> copyPathsToDirectory({
+    required List<String> sourcePaths,
+    required String targetDirectoryPath,
+  }) async {
+    final targetDirectory = Directory(targetDirectoryPath);
+    if (!targetDirectory.existsSync()) {
+      return 0;
+    }
+
+    var copiedCount = 0;
+    final copiedPaths = <String>[];
+    for (final sourcePath in sourcePaths.toSet()) {
+      final type = FileSystemEntity.typeSync(sourcePath);
+      if (type == FileSystemEntityType.notFound) {
+        continue;
+      }
+      if (sourcePath == targetDirectoryPath) {
+        continue;
+      }
+
+      final isDir = type == FileSystemEntityType.directory;
+      if (isDir && targetDirectoryPath.startsWith('$sourcePath/')) {
+        continue;
+      }
+
+      final name = folderName(sourcePath);
+      final destinationPath = _resolveAvailableDestinationPath(
+        directoryPath: targetDirectoryPath,
+        name: name,
+        isDirectory: isDir,
+      );
+
+      try {
+        if (isDir) {
+          await _copyDirectory(
+            sourcePath: sourcePath,
+            destinationPath: destinationPath,
+          );
+        } else {
+          await File(sourcePath).copy(destinationPath);
+        }
+        copiedPaths.add(destinationPath);
+        unawaited(
+          _operationLogService.log(
+            folderPath: targetDirectoryPath,
+            actor: 'user',
+            action: 'copy',
+            targetPath: destinationPath,
+            fromPath: sourcePath,
+            toPath: destinationPath,
+            success: true,
+          ),
+        );
+        copiedCount += 1;
+      } catch (_) {
+        unawaited(
+          _operationLogService.log(
+            folderPath: targetDirectoryPath,
+            actor: 'user',
+            action: 'copy',
+            targetPath: sourcePath,
+            fromPath: sourcePath,
+            toPath: destinationPath,
+            success: false,
+            errorCode: 'copy_failed',
+          ),
+        );
+      }
+    }
+
+    if (copiedPaths.isNotEmpty) {
+      _pushUndo(_UndoOperation.deleteCreated(paths: copiedPaths));
+    }
+    await loadEntriesForActiveTab();
+    return copiedCount;
   }
 
   String _resolveAvailableDestinationPath({
@@ -741,6 +963,31 @@ class ExplorerState extends ChangeNotifier {
         return candidate;
       }
       counter += 1;
+    }
+  }
+
+  Future<void> _copyDirectory({
+    required String sourcePath,
+    required String destinationPath,
+  }) async {
+    final sourceDir = Directory(sourcePath);
+    final destinationDir = Directory(destinationPath);
+    await destinationDir.create(recursive: true);
+
+    await for (final entity in sourceDir.list(recursive: false)) {
+      final name = folderName(entity.path);
+      final childDestinationPath = '$destinationPath/$name';
+      if (entity is Directory) {
+        await _copyDirectory(
+          sourcePath: entity.path,
+          destinationPath: childDestinationPath,
+        );
+      } else if (entity is File) {
+        await entity.copy(childDestinationPath);
+      } else if (entity is Link) {
+        final target = await entity.target();
+        await Link(childDestinationPath).create(target);
+      }
     }
   }
 
@@ -789,6 +1036,13 @@ class ExplorerState extends ChangeNotifier {
       } else {
         await File(sourcePath).rename(targetPath);
       }
+      _pushUndo(
+        _UndoOperation.move(
+          entries: <_UndoPathPair>[
+            _UndoPathPair(fromPath: sourcePath, toPath: targetPath),
+          ],
+        ),
+      );
       unawaited(
         _operationLogService.log(
           folderPath: parentPath,
@@ -920,6 +1174,14 @@ Add-Type -AssemblyName Microsoft.VisualBasic
     return '$home/.Trash';
   }
 
+  void _pushUndo(_UndoOperation operation) {
+    _undoStack.add(operation);
+    if (_undoStack.length > 50) {
+      _undoStack.removeAt(0);
+    }
+    notifyListeners();
+  }
+
   void _closeTabAt(
     int index, {
     required bool trackForReopen,
@@ -947,4 +1209,69 @@ Add-Type -AssemblyName Microsoft.VisualBasic
       notifyListeners();
     }
   }
+
+  Future<void> _restoreFolderViewState({
+    required String tabId,
+    required String path,
+  }) async {
+    final tabIndex = _tabs.indexWhere((tab) => tab.id == tabId);
+    if (tabIndex == -1) {
+      return;
+    }
+    final tab = _tabs[tabIndex];
+    if (tab.kind != ExplorerTabKind.folder) {
+      return;
+    }
+    final snapshot = await _folderViewStateStore.read(path);
+    if (snapshot == null) {
+      tab.viewMode = FolderViewMode.list;
+      tab.listSortColumn = FolderListSortColumn.name;
+      tab.listSortAscending = true;
+      return;
+    }
+    tab.viewMode = snapshot.viewMode;
+    tab.listSortColumn = snapshot.listSortColumn;
+    tab.listSortAscending = snapshot.listSortAscending;
+  }
+
+  Future<void> _persistFolderViewState(ExplorerTab tab) async {
+    if (tab.kind != ExplorerTabKind.folder || tab.currentPath.isEmpty) {
+      return;
+    }
+    await _folderViewStateStore.write(
+      folderPath: tab.currentPath,
+      snapshot: FolderViewStateSnapshot(
+        viewMode: tab.viewMode,
+        listSortColumn: tab.listSortColumn,
+        listSortAscending: tab.listSortAscending,
+      ),
+    );
+  }
+}
+
+enum _UndoOperationKind { deleteCreated, move }
+
+class _UndoOperation {
+  const _UndoOperation._({
+    required this.kind,
+    this.paths = const <String>[],
+    this.pathPairs = const <_UndoPathPair>[],
+  });
+
+  const _UndoOperation.deleteCreated({required List<String> paths})
+    : this._(kind: _UndoOperationKind.deleteCreated, paths: paths);
+
+  const _UndoOperation.move({required List<_UndoPathPair> entries})
+    : this._(kind: _UndoOperationKind.move, pathPairs: entries);
+
+  final _UndoOperationKind kind;
+  final List<String> paths;
+  final List<_UndoPathPair> pathPairs;
+}
+
+class _UndoPathPair {
+  const _UndoPathPair({required this.fromPath, required this.toPath});
+
+  final String fromPath;
+  final String toPath;
 }

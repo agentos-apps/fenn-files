@@ -1,15 +1,74 @@
 part of 'home_page.dart';
 
 extension _HomePageActions on _SharedHomePageState {
-  static const double _openWithSubmenuGap = 2;
-  static const Duration _openWithCloseDelay = Duration(milliseconds: 140);
+  static const double _appSubmenuGap = 2;
+  static const Duration _appSubmenuCloseDelay = Duration(milliseconds: 140);
+  static const double _appSubmenuVerticalPadding = 4;
+  static const double _appSubmenuMaxHeight = 360;
 
-  void _cancelOpenWithSubmenuClose() {
+  String _platformShortcut(String key) {
+    if (Platform.isMacOS) {
+      if (key == 'Enter') {
+        return '↵';
+      }
+      if (key == 'Shift+Enter') {
+        return '⇧↵';
+      }
+      return '⌘$key';
+    }
+    return 'Ctrl+$key';
+  }
+
+  String _deleteShortcutLabel() {
+    if (Platform.isMacOS) {
+      return '⌫';
+    }
+    return 'Delete';
+  }
+
+  Future<void> _pasteIntoCurrentDirectory() async {
+    await widget.state.pasteClipboardToCurrentDirectory();
+    if (!mounted) {
+      return;
+    }
+    _update(() {
+      _selectedEntryPaths.clear();
+      _selectionAnchorPath = null;
+      _previewTargetPath = null;
+    });
+  }
+
+  Future<void> _undoLastOperation() async {
+    if (!mounted) {
+      return;
+    }
+    try {
+      final affectedCount = await widget.state.undoLastOperation();
+      if (!mounted) {
+        return;
+      }
+      if (affectedCount <= 0) {
+        _showSnack(widget.text.nothingToUndo);
+        return;
+      }
+      _update(() {
+        _selectedEntryPaths.clear();
+        _selectionAnchorPath = null;
+        _previewTargetPath = null;
+      });
+    } catch (_) {
+      if (mounted) {
+        _showSnack(widget.text.undoFailed);
+      }
+    }
+  }
+
+  void _cancelAppSubmenuClose() {
     _openWithSubmenuCloseTimer?.cancel();
     _openWithSubmenuCloseTimer = null;
   }
 
-  void _activateOpenWithItemExitSuppression() {
+  void _activateAppSubmenuItemExitSuppression() {
     _suppressOpenWithItemExit = true;
     _openWithSuppressItemExitTimer?.cancel();
     _openWithSuppressItemExitTimer = Timer(
@@ -18,24 +77,24 @@ extension _HomePageActions on _SharedHomePageState {
     );
   }
 
-  void _scheduleOpenWithSubmenuClose() {
-    _cancelOpenWithSubmenuClose();
-    _openWithSubmenuCloseTimer = Timer(_openWithCloseDelay, () {
+  void _scheduleAppSubmenuClose() {
+    _cancelAppSubmenuClose();
+    _openWithSubmenuCloseTimer = Timer(_appSubmenuCloseDelay, () {
       if (!_isOpenWithSubmenuOpen ||
           _isPointerInOpenWithItem ||
           _isPointerInOpenWithSubmenu) {
         return;
       }
-      _removeOpenWithSubmenu(closePrimary: false);
+      _removeAppSubmenu(closePrimary: false);
     });
   }
 
-  void _removeOpenWithSubmenu({required bool closePrimary}) {
+  void _removeAppSubmenu({required bool closePrimary}) {
     _openWithSubmenuEntry?.remove();
     _openWithSubmenuEntry = null;
     _isOpenWithSubmenuOpen = false;
     _isPointerInOpenWithSubmenu = false;
-    _cancelOpenWithSubmenuClose();
+    _cancelAppSubmenuClose();
     if (closePrimary && _entryContextMenuOpening && mounted) {
       Navigator.of(context).pop('_dismissPrimaryAfterSubmenuOutsideTap');
     }
@@ -69,27 +128,45 @@ extension _HomePageActions on _SharedHomePageState {
         maxTextWidth = painter.width;
       }
     }
-    return (maxTextWidth + 24).clamp(140, 360).toDouble();
+    return (maxTextWidth + 52).clamp(160, 380).toDouble();
   }
 
-  PopupMenuItem<String> _buildOpenWithMenuItem({
-    required String path,
-    required String label,
+  Offset _resolveSubmenuPosition({
+    required Offset anchorOrigin,
+    required double anchorWidth,
+    required double submenuWidth,
+    required double submenuHeight,
   }) {
-    Future<void> openSubmenu(Offset origin, double width) async {
-      if (_isOpenWithSubmenuOpen) {
-        return;
-      }
-      _activateOpenWithItemExitSuppression();
-      await _showOpenWithSubmenu(
-        globalPosition: Offset(
-          origin.dx + width + _openWithSubmenuGap,
-          origin.dy,
-        ),
-        path: path,
-      );
+    final mediaSize = MediaQuery.sizeOf(context);
+    final desiredRight = anchorOrigin.dx + anchorWidth + _appSubmenuGap;
+    final desiredLeft = anchorOrigin.dx - submenuWidth - _appSubmenuGap;
+
+    double left = desiredRight;
+    if (left + submenuWidth > mediaSize.width) {
+      left = desiredLeft;
+    }
+    if (left < 0) {
+      left = (mediaSize.width - submenuWidth).clamp(0, mediaSize.width);
+    }
+    if (left + submenuWidth > mediaSize.width) {
+      left = mediaSize.width - submenuWidth;
     }
 
+    double top = anchorOrigin.dy;
+    if (top + submenuHeight > mediaSize.height) {
+      top = mediaSize.height - submenuHeight;
+    }
+    if (top < 0) {
+      top = 0;
+    }
+
+    return Offset(left, top);
+  }
+
+  PopupMenuItem<String> _buildSubmenuMenuItem({
+    required String label,
+    required Future<void> Function(Offset origin, double width) openSubmenu,
+  }) {
     return PopupMenuItem<String>(
       enabled: false,
       value: '_openWithDisabled',
@@ -106,7 +183,7 @@ extension _HomePageActions on _SharedHomePageState {
                 return;
               }
               _isPointerInOpenWithItem = true;
-              _cancelOpenWithSubmenuClose();
+              _cancelAppSubmenuClose();
               unawaited(
                 openSubmenu(box.localToGlobal(Offset.zero), box.size.width),
               );
@@ -114,10 +191,10 @@ extension _HomePageActions on _SharedHomePageState {
             onExit: (_) {
               _isPointerInOpenWithItem = false;
               if (_suppressOpenWithItemExit) {
-                _scheduleOpenWithSubmenuClose();
+                _scheduleAppSubmenuClose();
                 return;
               }
-              _scheduleOpenWithSubmenuClose();
+              _scheduleAppSubmenuClose();
             },
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -127,7 +204,7 @@ extension _HomePageActions on _SharedHomePageState {
                   return;
                 }
                 _isPointerInOpenWithItem = true;
-                _cancelOpenWithSubmenuClose();
+                _cancelAppSubmenuClose();
                 unawaited(
                   openSubmenu(box.localToGlobal(Offset.zero), box.size.width),
                 );
@@ -159,6 +236,30 @@ extension _HomePageActions on _SharedHomePageState {
         },
       ),
     );
+  }
+
+  PopupMenuItem<String> _buildOpenWithMenuItem({
+    required String path,
+    required String label,
+  }) {
+    return _buildSubmenuMenuItem(
+      label: label,
+      openSubmenu: (origin, width) async {
+        if (_isOpenWithSubmenuOpen) {
+          return;
+        }
+        _activateAppSubmenuItemExitSuppression();
+        await _showOpenWithSubmenu(
+          anchorOrigin: origin,
+          anchorWidth: width,
+          path: path,
+        );
+      },
+    );
+  }
+
+  PopupMenuItem<String> _buildOpenInTerminalMenuItem({required String label}) {
+    return _menuItem('openInTerminal', label);
   }
 
   Future<void> _openEntry(String path) async {
@@ -261,7 +362,8 @@ extension _HomePageActions on _SharedHomePageState {
   }
 
   Future<void> _showOpenWithSubmenu({
-    required Offset globalPosition,
+    required Offset anchorOrigin,
+    required double anchorWidth,
     required String path,
   }) async {
     if (Platform.isMacOS) {
@@ -297,96 +399,121 @@ extension _HomePageActions on _SharedHomePageState {
         orderedApps.map((app) => _openWithMenuLabel(app, nameCounts)).toList(),
         submenuStyle,
       );
-
-      _isOpenWithSubmenuOpen = true;
-      _isPointerInOpenWithSubmenu = false;
-      _cancelOpenWithSubmenuClose();
-      _openWithSubmenuEntry?.remove();
-      final overlay = Overlay.of(context, rootOverlay: true);
-      final popupTheme = PopupMenuTheme.of(context);
-      final menuColor = popupTheme.color ?? _colors(context).panel;
-      final menuShape =
-          popupTheme.shape ??
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
-
-      _openWithSubmenuEntry = OverlayEntry(
-        builder: (overlayContext) {
-          return Stack(
-            children: [
-              Positioned.fill(
-                child: Listener(
-                  behavior: HitTestBehavior.translucent,
-                  onPointerDown: (_) {
-                    _removeOpenWithSubmenu(closePrimary: true);
-                  },
-                ),
-              ),
-              Positioned(
-                left: globalPosition.dx,
-                top: globalPosition.dy,
-                child: MouseRegion(
-                  onEnter: (_) {
-                    _isPointerInOpenWithSubmenu = true;
-                    _cancelOpenWithSubmenuClose();
-                  },
-                  onExit: (_) {
-                    _isPointerInOpenWithSubmenu = false;
-                    _scheduleOpenWithSubmenuClose();
-                  },
-                  child: Material(
-                    color: Colors.transparent,
-                    child: Container(
-                      constraints: BoxConstraints(
-                        minWidth: submenuWidth,
-                        maxWidth: submenuWidth,
-                        maxHeight: 360,
-                      ),
-                      decoration: ShapeDecoration(
-                        color: menuColor,
-                        shape: menuShape,
-                        shadows: const [
-                          BoxShadow(
-                            blurRadius: 18,
-                            offset: Offset(0, 8),
-                            color: Color(0x33000000),
-                          ),
-                        ],
-                      ),
-                      child: ListView(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        shrinkWrap: true,
-                        children: [
-                          if (defaultApp case final app?)
-                            _buildOpenWithAppItem(
-                              app: app,
-                              path: path,
-                              label: _openWithMenuLabel(app, nameCounts),
-                              style: submenuStyle,
-                            ),
-                          if (defaultApp != null && otherApps.isNotEmpty)
-                            Divider(height: 1, color: _colors(context).divider),
-                          for (final app in otherApps)
-                            _buildOpenWithAppItem(
-                              app: app,
-                              path: path,
-                              label: _openWithMenuLabel(app, nameCounts),
-                              style: submenuStyle,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
+      final dividerCount = defaultApp != null && otherApps.isNotEmpty ? 1 : 0;
+      final estimatedHeight =
+          ((orderedApps.length * _menuItemHeight) +
+                  (dividerCount * 1) +
+                  (_appSubmenuVerticalPadding * 2))
+              .clamp(0, _appSubmenuMaxHeight)
+              .toDouble();
+      final submenuPosition = _resolveSubmenuPosition(
+        anchorOrigin: anchorOrigin,
+        anchorWidth: anchorWidth,
+        submenuWidth: submenuWidth,
+        submenuHeight: estimatedHeight,
       );
-      overlay.insert(_openWithSubmenuEntry!);
+
+      _showAppSubmenuOverlay(
+        globalPosition: submenuPosition,
+        submenuWidth: submenuWidth,
+        child: ListView(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          shrinkWrap: true,
+          children: [
+            if (defaultApp case final app?)
+              _buildOpenWithAppItem(
+                app: app,
+                path: path,
+                label: _openWithMenuLabel(app, nameCounts),
+                style: submenuStyle,
+              ),
+            if (defaultApp != null && otherApps.isNotEmpty)
+              Divider(height: 1, color: _colors(context).divider),
+            for (final app in otherApps)
+              _buildOpenWithAppItem(
+                app: app,
+                path: path,
+                label: _openWithMenuLabel(app, nameCounts),
+                style: submenuStyle,
+              ),
+          ],
+        ),
+      );
       return;
     }
 
     await _openEntryWith(path);
+  }
+
+  void _showAppSubmenuOverlay({
+    required Offset globalPosition,
+    required double submenuWidth,
+    required Widget child,
+  }) {
+    _isOpenWithSubmenuOpen = true;
+    _isPointerInOpenWithSubmenu = false;
+    _cancelAppSubmenuClose();
+    _openWithSubmenuEntry?.remove();
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final popupTheme = PopupMenuTheme.of(context);
+    final menuColor = popupTheme.color ?? _colors(context).panel;
+    final menuShape =
+        popupTheme.shape ??
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
+
+    _openWithSubmenuEntry = OverlayEntry(
+      builder: (overlayContext) {
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: (_) {
+                  _removeAppSubmenu(closePrimary: true);
+                },
+              ),
+            ),
+            Positioned(
+              left: globalPosition.dx,
+              top: globalPosition.dy,
+              child: MouseRegion(
+                onEnter: (_) {
+                  _isPointerInOpenWithSubmenu = true;
+                  _cancelAppSubmenuClose();
+                },
+                onExit: (_) {
+                  _isPointerInOpenWithSubmenu = false;
+                  _scheduleAppSubmenuClose();
+                },
+                child: Material(
+                  color: Colors.transparent,
+                  child: Container(
+                    constraints: BoxConstraints(
+                      minWidth: submenuWidth,
+                      maxWidth: submenuWidth,
+                      maxHeight: _appSubmenuMaxHeight,
+                    ),
+                    decoration: ShapeDecoration(
+                      color: menuColor,
+                      shape: menuShape,
+                      shadows: const [
+                        BoxShadow(
+                          blurRadius: 18,
+                          offset: Offset(0, 8),
+                          color: Color(0x33000000),
+                        ),
+                      ],
+                    ),
+                    child: child,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+    overlay.insert(_openWithSubmenuEntry!);
   }
 
   Widget _buildOpenWithAppItem({
@@ -397,17 +524,25 @@ extension _HomePageActions on _SharedHomePageState {
   }) {
     final colors = _colors(context);
     final hasVersion = app.version != null && app.version!.isNotEmpty;
-    final text = Text(
-      label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: style,
+    final content = Row(
+      children: [
+        _OpenWithAppIcon(appPath: app.path),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+        ),
+      ],
     );
     return _HoverMenuItem(
       height: _menuItemHeight,
       hoverColor: colors.hover.withAlpha(26),
       onTap: () async {
-        _removeOpenWithSubmenu(closePrimary: true);
+        _removeAppSubmenu(closePrimary: true);
         final ok = await FileOpenService.openWith(
           path: path,
           appPath: app.path,
@@ -417,11 +552,11 @@ extension _HomePageActions on _SharedHomePageState {
         }
       },
       child: hasVersion
-          ? text
+          ? content
           : Tooltip(
               message: app.path,
               waitDuration: const Duration(milliseconds: 250),
-              child: text,
+              child: content,
             ),
     );
   }
@@ -496,6 +631,9 @@ extension _HomePageActions on _SharedHomePageState {
     FsEntry entry,
   ) async {
     _entryContextMenuOpening = true;
+    if (Platform.isMacOS && !entry.isDirectory) {
+      unawaited(FileOpenService.listOpenWithApps(entry.path));
+    }
     final t = widget.text;
     final selectedPaths = _selectedEntryPaths.contains(entry.path)
         ? _selectedEntryPaths.toList()
@@ -512,9 +650,13 @@ extension _HomePageActions on _SharedHomePageState {
       ),
       items: [
         if (!isMultiSelection && entry.isDirectory)
-          _menuItem('newTab', t.openInNewTab, shortcut: 'Shift+Enter'),
+          _menuItem(
+            'newTab',
+            t.openInNewTab,
+            shortcut: _platformShortcut('Shift+Enter'),
+          ),
         if (!isMultiSelection && !entry.isDirectory)
-          _menuItem('open', t.open, shortcut: 'Enter'),
+          _menuItem('open', t.open, shortcut: _platformShortcut('Enter')),
         if (!isMultiSelection && !entry.isDirectory)
           _buildOpenWithMenuItem(path: entry.path, label: t.openWith),
         if (!isMultiSelection) const PopupMenuDivider(height: 8),
@@ -526,9 +668,13 @@ extension _HomePageActions on _SharedHomePageState {
         if (!isMultiSelection && entry.isDirectory)
           const PopupMenuDivider(height: 8),
         if (!isMultiSelection) _menuItem('rename', t.rename, shortcut: 'F2'),
-        _menuItem('copy', t.copy),
-        _menuItem('cut', t.cut),
-        _menuItem('delete', widget.deleteMenuLabel),
+        _menuItem('copy', t.copy, shortcut: _platformShortcut('C')),
+        _menuItem('cut', t.cut, shortcut: _platformShortcut('X')),
+        _menuItem(
+          'delete',
+          widget.deleteMenuLabel,
+          shortcut: _deleteShortcutLabel(),
+        ),
         if (!isMultiSelection) const PopupMenuDivider(height: 8),
         if (!isMultiSelection) _menuItem('property', t.property),
       ],
@@ -551,7 +697,8 @@ extension _HomePageActions on _SharedHomePageState {
         break;
       case 'openWith':
         await _showOpenWithSubmenu(
-          globalPosition: details.globalPosition,
+          anchorOrigin: details.globalPosition,
+          anchorWidth: 0,
           path: entry.path,
         );
         break;
@@ -591,7 +738,11 @@ extension _HomePageActions on _SharedHomePageState {
       return;
     }
 
+    _entryContextMenuOpening = true;
     final t = widget.text;
+    final canPaste = widget.state.hasPasteableClipboard;
+    final canUndo = widget.state.canUndoLastOperation;
+    final canOpenInTerminal = Platform.isMacOS && widget.state.isFolderTab;
     final action = await showMenu<String>(
       context: context,
       position: RelativeRect.fromLTRB(
@@ -603,12 +754,44 @@ extension _HomePageActions on _SharedHomePageState {
       items: [
         _menuItem('newFolder', t.newFolder),
         const PopupMenuDivider(height: 8),
+        _menuItem(
+          'paste',
+          t.paste,
+          shortcut: _platformShortcut('V'),
+          enabled: canPaste,
+        ),
+        _menuItem(
+          'undo',
+          t.undo,
+          shortcut: _platformShortcut('Z'),
+          enabled: canUndo,
+        ),
+        if (canOpenInTerminal) const PopupMenuDivider(height: 8),
+        if (canOpenInTerminal)
+          _buildOpenInTerminalMenuItem(label: t.openInTerminal),
+        const PopupMenuDivider(height: 8),
         _menuItem('property', t.property),
       ],
     );
+    _entryContextMenuOpening = false;
 
     if (action == 'newFolder') {
       await _createFolder();
+    } else if (action == 'paste') {
+      await _pasteIntoCurrentDirectory();
+    } else if (action == 'undo') {
+      await _undoLastOperation();
+    } else if (action == 'openInTerminal') {
+      final ok = await FileOpenService.openDirectoryInTerminal(
+        directoryPath: widget.state.activeTab.currentPath,
+        appPath: '/Applications/Utilities/Terminal.app',
+      );
+      if (!ok) {
+        _showSnack(widget.text.openInTerminalFailed);
+      }
+    } else if (action == '_openWithDisabled' ||
+        action == '_dismissPrimaryAfterSubmenuOutsideTap') {
+      return;
     } else if (action == 'property') {
       widget.state.openProperty(
         widget.state.isFolderTab ? widget.state.activeTab.currentPath : null,
@@ -775,25 +958,27 @@ extension _HomePageActions on _SharedHomePageState {
   }
 
   List<FsEntry> _sortedEntriesForList(List<FsEntry> source) {
+    final sortColumn = widget.state.activeTab.listSortColumn;
+    final sortAscending = widget.state.activeTab.listSortAscending;
     final cached = _sortedEntriesCache;
     if (cached != null &&
         identical(_sortedEntriesSourceRef, source) &&
-        _sortedEntriesSortColumn == _sortColumn &&
-        _sortedEntriesSortAscending == _sortAscending) {
+        _sortedEntriesSortColumn == sortColumn &&
+        _sortedEntriesSortAscending == sortAscending) {
       return cached;
     }
 
     final entries = List<FsEntry>.from(source);
 
     int compareValue(FsEntry a, FsEntry b) {
-      switch (_sortColumn) {
-        case _ListSortColumn.name:
+      switch (sortColumn) {
+        case FolderListSortColumn.name:
           return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-        case _ListSortColumn.createdTime:
+        case FolderListSortColumn.createdTime:
           return a.createdAt.compareTo(b.createdAt);
-        case _ListSortColumn.updatedTime:
+        case FolderListSortColumn.updatedTime:
           return a.updatedAt.compareTo(b.updatedAt);
-        case _ListSortColumn.size:
+        case FolderListSortColumn.size:
           final aSize = a.isDirectory ? -1 : a.size;
           final bSize = b.isDirectory ? -1 : b.size;
           return aSize.compareTo(bSize);
@@ -803,32 +988,30 @@ extension _HomePageActions on _SharedHomePageState {
     entries.sort((a, b) {
       final primary = compareValue(a, b);
       if (primary != 0) {
-        return _sortAscending ? primary : -primary;
+        return sortAscending ? primary : -primary;
       }
       final fallback = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-      return _sortAscending ? fallback : -fallback;
+      return sortAscending ? fallback : -fallback;
     });
 
     _sortedEntriesSourceRef = source;
-    _sortedEntriesSortColumn = _sortColumn;
-    _sortedEntriesSortAscending = _sortAscending;
+    _sortedEntriesSortColumn = sortColumn;
+    _sortedEntriesSortAscending = sortAscending;
     _sortedEntriesCache = entries;
     return entries;
   }
 
-  void _changeSort(_ListSortColumn column) {
+  void _changeSort(FolderListSortColumn column) {
+    final currentColumn = widget.state.activeTab.listSortColumn;
+    final currentAscending = widget.state.activeTab.listSortAscending;
+    final nextAscending = currentColumn == column ? !currentAscending : true;
     _update(() {
-      if (_sortColumn == column) {
-        _sortAscending = !_sortAscending;
-      } else {
-        _sortColumn = column;
-        _sortAscending = true;
-      }
       _sortedEntriesCache = null;
       _sortedEntriesSourceRef = null;
       _sortedEntriesSortColumn = null;
       _sortedEntriesSortAscending = null;
     });
+    widget.state.setListSort(column: column, ascending: nextAscending);
   }
 
   void _resizeListColumns({
@@ -1157,6 +1340,34 @@ extension _HomePageActions on _SharedHomePageState {
       return KeyEventResult.handled;
     }
 
+    final isCommandModifierPressed = Platform.isMacOS
+        ? HardwareKeyboard.instance.isMetaPressed
+        : HardwareKeyboard.instance.isControlPressed;
+
+    if (allowSingleActionOnly && isCommandModifierPressed) {
+      if (event.logicalKey == LogicalKeyboardKey.keyZ) {
+        unawaited(_undoLastOperation());
+        return KeyEventResult.handled;
+      }
+      final selectedPaths = _selectedEntryPaths.toList();
+      if (event.logicalKey == LogicalKeyboardKey.keyC) {
+        if (selectedPaths.isNotEmpty) {
+          widget.state.setClipboard(selectedPaths, ClipboardAction.copy);
+        }
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.keyX) {
+        if (selectedPaths.isNotEmpty) {
+          widget.state.setClipboard(selectedPaths, ClipboardAction.cut);
+        }
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.keyV) {
+        unawaited(_pasteIntoCurrentDirectory());
+        return KeyEventResult.handled;
+      }
+    }
+
     if (event.logicalKey == LogicalKeyboardKey.delete &&
         allowSingleActionOnly) {
       final selectedPaths = _selectedEntryPaths.toList();
@@ -1283,6 +1494,59 @@ extension _HomePageActions on _SharedHomePageState {
       LogicalKeyboardKey.fn,
     );
     return isFnPressed && event.physicalKey == PhysicalKeyboardKey.f2;
+  }
+}
+
+class _OpenWithAppIcon extends StatefulWidget {
+  const _OpenWithAppIcon({required this.appPath});
+
+  final String appPath;
+
+  @override
+  State<_OpenWithAppIcon> createState() => _OpenWithAppIconState();
+}
+
+class _OpenWithAppIconState extends State<_OpenWithAppIcon> {
+  late Future<Uint8List?> _iconFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _iconFuture = FileIconService.iconBytesForPath(widget.appPath, size: 16);
+  }
+
+  @override
+  void didUpdateWidget(covariant _OpenWithAppIcon oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.appPath != widget.appPath) {
+      _iconFuture = FileIconService.iconBytesForPath(widget.appPath, size: 16);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return FutureBuilder<Uint8List?>(
+      future: _iconFuture,
+      builder: (context, snapshot) {
+        final bytes = snapshot.data;
+        if (bytes != null && bytes.isNotEmpty) {
+          return Image.memory(
+            bytes,
+            width: 16,
+            height: 16,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.low,
+          );
+        }
+
+        return Icon(
+          CupertinoIcons.app_fill,
+          size: 16,
+          color: colorScheme.onSurface.withAlpha(150),
+        );
+      },
+    );
   }
 }
 
