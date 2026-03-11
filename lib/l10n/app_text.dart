@@ -125,6 +125,9 @@ class AppText {
       isZh ? '选择浅色或深色模式' : 'Choose light or dark mode';
 
   String get agentSidebarTitle => isZh ? 'Fenn 助手' : 'Fenn Agent';
+  String get agentActionMenu => isZh ? 'Agent操作' : 'Agent Actions';
+  String get agentReferenceAction => 'Quota';
+  String get agentReferenceAdded => isZh ? '已添加到 Agent 输入框' : 'Added to Agent input';
   String get agentClearTooltip => isZh ? '清空会话' : 'Clear chat';
   String get agentMoreTooltip => isZh ? '更多操作' : 'More actions';
   String get agentLogout => isZh ? '退出登录' : 'Logout';

@@ -298,6 +298,27 @@ extension _HomePageActions on _SharedHomePageState {
     return _menuItem('openInTerminal', label);
   }
 
+  PopupMenuItem<String> _buildAgentMenuItem({
+    required String label,
+    required List<FsEntry> selectedEntries,
+  }) {
+    return _buildSubmenuMenuItem(
+      label: label,
+      openSubmenu: (origin, width, requestId) async {
+        if (_isOpenWithSubmenuOpen) {
+          return;
+        }
+        _activateAppSubmenuItemExitSuppression();
+        _showAgentActionsSubmenu(
+          anchorOrigin: origin,
+          anchorWidth: width,
+          selectedEntries: selectedEntries,
+          requestId: requestId,
+        );
+      },
+    );
+  }
+
   Future<void> _openEntry(String path) async {
     final ok = await FileOpenService.open(path);
     if (!ok) {
@@ -482,6 +503,50 @@ extension _HomePageActions on _SharedHomePageState {
     await _openEntryWith(path);
   }
 
+  void _showAgentActionsSubmenu({
+    required Offset anchorOrigin,
+    required double anchorWidth,
+    required List<FsEntry> selectedEntries,
+    required int requestId,
+  }) {
+    if (!mounted || requestId != _openWithSubmenuRequestId) {
+      return;
+    }
+    final submenuStyle = _submenuTextStyle();
+    const referenceLabel = 'reference';
+    final submenuWidth = _openWithMenuWidth(
+      <String>[widget.text.agentReferenceAction, referenceLabel],
+      submenuStyle,
+    );
+    final estimatedHeight =
+        (_menuItemHeight + (_appSubmenuVerticalPadding * 2)).toDouble();
+    final submenuPosition = _resolveSubmenuPosition(
+      anchorOrigin: anchorOrigin,
+      anchorWidth: anchorWidth,
+      submenuWidth: submenuWidth,
+      submenuHeight: estimatedHeight,
+    );
+
+    _showAppSubmenuOverlay(
+      globalPosition: submenuPosition,
+      submenuWidth: submenuWidth,
+      child: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        shrinkWrap: true,
+        children: [
+          _buildAgentActionItem(
+            label: widget.text.agentReferenceAction,
+            style: submenuStyle,
+            onTap: () async {
+              _removeAppSubmenu(closePrimary: true);
+              await _quoteEntriesToAgent(selectedEntries);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showAppSubmenuOverlay({
     required Offset globalPosition,
     required double submenuWidth,
@@ -599,6 +664,89 @@ extension _HomePageActions on _SharedHomePageState {
     );
   }
 
+  Widget _buildAgentActionItem({
+    required String label,
+    required TextStyle style,
+    required Future<void> Function() onTap,
+  }) {
+    final colors = _colors(context);
+    return _HoverMenuItem(
+      height: _menuItemHeight,
+      hoverColor: colors.hover.withAlpha(26),
+      onTap: onTap,
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      ),
+    );
+  }
+
+  List<FsEntry> _selectedEntriesForContext(FsEntry entry) {
+    final selectedPaths = _selectedEntryPaths.contains(entry.path)
+        ? _selectedEntryPaths.toList()
+        : <String>[entry.path];
+    final entries = <FsEntry>[];
+    for (final path in selectedPaths) {
+      final selectedEntry = _findEntryByPath(path);
+      if (selectedEntry == null) {
+        continue;
+      }
+      entries.add(selectedEntry);
+    }
+    return entries;
+  }
+
+  String _quoteValue(String value) {
+    return jsonEncode(value);
+  }
+
+  String _formatAgentReferenceEntry(FsEntry entry) {
+    final fields = <String>[
+      'path: ${_quoteValue(entry.path)}',
+      'createTime: ${_quoteValue(entry.createdAt.toIso8601String())}',
+      'updateTime: ${_quoteValue(entry.updatedAt.toIso8601String())}',
+      'size: ${entry.size}',
+      if (entry.isDirectory) 'isDir: true',
+    ];
+    return '{${fields.join(', ')}}';
+  }
+
+  String _buildAgentReferenceDraft(List<FsEntry> selectedEntries) {
+    final payload = selectedEntries.length == 1
+        ? _formatAgentReferenceEntry(selectedEntries.first)
+        : '[${selectedEntries.map(_formatAgentReferenceEntry).join(', ')}]';
+    return '```\n$payload\n```\n';
+  }
+
+  Future<void> _quoteEntriesToAgent(List<FsEntry> selectedEntries) async {
+    if (selectedEntries.isEmpty) {
+      return;
+    }
+    widget.state.openPanelTab(SidePanelTab.aiChat);
+    if (mounted) {
+      _update(() {});
+    }
+    final draft = _buildAgentReferenceDraft(selectedEntries);
+    try {
+      if (_agentSidebarController.isAttached) {
+        await _agentSidebarController.addDraft(draft);
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!_agentSidebarController.isAttached) {
+            return;
+          }
+          await _agentSidebarController.addDraft(draft);
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        _showSnack(widget.text.openFailed);
+      }
+    }
+  }
+
   PopupMenuItem<String> _menuItem(
     String value,
     String label, {
@@ -677,6 +825,8 @@ extension _HomePageActions on _SharedHomePageState {
         ? _selectedEntryPaths.toList()
         : <String>[entry.path];
     final isMultiSelection = selectedPaths.length > 1;
+    final selectedEntries = _selectedEntriesForContext(entry);
+    final canQuoteToAgent = selectedEntries.isNotEmpty;
 
     final action = await showMenu<String>(
       context: context,
@@ -713,6 +863,12 @@ extension _HomePageActions on _SharedHomePageState {
           widget.deleteMenuLabel,
           shortcut: _deleteShortcutLabel(),
         ),
+        if (canQuoteToAgent) const PopupMenuDivider(height: 8),
+        if (canQuoteToAgent)
+          _buildAgentMenuItem(
+            label: widget.text.agentActionMenu,
+            selectedEntries: selectedEntries,
+          ),
         if (!isMultiSelection) const PopupMenuDivider(height: 8),
         if (!isMultiSelection) _menuItem('property', t.property),
       ],

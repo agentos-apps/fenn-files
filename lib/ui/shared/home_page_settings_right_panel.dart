@@ -210,6 +210,7 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
                 text: widget.text,
                 config: widget.agentConfig,
                 runtime: widget.agentRuntime,
+                controller: _agentSidebarController,
                 onConfigSaved: widget.onAgentConfigSaved,
                 onLogout: widget.onAgentLogout,
               ),

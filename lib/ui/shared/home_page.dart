@@ -109,6 +109,8 @@ class _SharedHomePageState extends State<SharedHomePage> {
   final FocusNode _renameFocusNode = FocusNode();
   final ScrollController _listScrollController = ScrollController();
   final ScrollController _gridScrollController = ScrollController();
+  final AgentSidebarController _agentSidebarController =
+      AgentSidebarController();
   Timer? _typeAheadClearTimer;
 
   bool _entryContextMenuOpening = false;
@@ -475,6 +477,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
     _addressController.dispose();
     _filterController.dispose();
     _renameController.dispose();
+    _agentSidebarController.dispose();
     super.dispose();
   }
 

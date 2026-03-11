@@ -10,6 +10,7 @@ class AgentChatPanel extends StatelessWidget {
     required this.text,
     required this.config,
     required this.runtime,
+    required this.controller,
     required this.onConfigSaved,
     required this.onLogout,
   });
@@ -17,6 +18,7 @@ class AgentChatPanel extends StatelessWidget {
   final AppText text;
   final AgentOsConfig config;
   final ChatKitRuntime runtime;
+  final AgentSidebarController controller;
   final Future<void> Function(AgentOsConfig) onConfigSaved;
   final Future<void> Function() onLogout;
 
@@ -32,6 +34,7 @@ class AgentChatPanel extends StatelessWidget {
       width: double.infinity,
       config: config,
       runtime: runtime,
+      controller: controller,
       onConfigSaved: onConfigSaved,
       onLogout: onLogout,
       approvalFunctionNames: const <String>{
