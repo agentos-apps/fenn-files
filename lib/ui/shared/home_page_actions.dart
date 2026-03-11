@@ -2,9 +2,16 @@ part of 'home_page.dart';
 
 extension _HomePageActions on _SharedHomePageState {
   static const double _appSubmenuGap = 2;
+  static const Duration _appSubmenuOpenDelay = Duration(seconds: 1);
   static const Duration _appSubmenuCloseDelay = Duration(milliseconds: 140);
   static const double _appSubmenuVerticalPadding = 4;
   static const double _appSubmenuMaxHeight = 360;
+
+  void _cancelAppSubmenuOpen() {
+    _openWithSubmenuOpenTimer?.cancel();
+    _openWithSubmenuOpenTimer = null;
+    _openWithSubmenuRequestId++;
+  }
 
   String _platformShortcut(String key) {
     if (Platform.isMacOS) {
@@ -68,6 +75,23 @@ extension _HomePageActions on _SharedHomePageState {
     _openWithSubmenuCloseTimer = null;
   }
 
+  void _scheduleAppSubmenuOpen({
+    required Offset origin,
+    required double width,
+    required Future<void> Function(Offset origin, double width, int requestId)
+    openSubmenu,
+  }) {
+    _cancelAppSubmenuOpen();
+    final requestId = _openWithSubmenuRequestId;
+    _openWithSubmenuOpenTimer = Timer(_appSubmenuOpenDelay, () {
+      _openWithSubmenuOpenTimer = null;
+      if (!mounted || !_isPointerInOpenWithItem || _isOpenWithSubmenuOpen) {
+        return;
+      }
+      unawaited(openSubmenu(origin, width, requestId));
+    });
+  }
+
   void _activateAppSubmenuItemExitSuppression() {
     _suppressOpenWithItemExit = true;
     _openWithSuppressItemExitTimer?.cancel();
@@ -90,6 +114,7 @@ extension _HomePageActions on _SharedHomePageState {
   }
 
   void _removeAppSubmenu({required bool closePrimary}) {
+    _cancelAppSubmenuOpen();
     _openWithSubmenuEntry?.remove();
     _openWithSubmenuEntry = null;
     _isOpenWithSubmenuOpen = false;
@@ -165,7 +190,8 @@ extension _HomePageActions on _SharedHomePageState {
 
   PopupMenuItem<String> _buildSubmenuMenuItem({
     required String label,
-    required Future<void> Function(Offset origin, double width) openSubmenu,
+    required Future<void> Function(Offset origin, double width, int requestId)
+    openSubmenu,
   }) {
     return PopupMenuItem<String>(
       enabled: false,
@@ -184,12 +210,15 @@ extension _HomePageActions on _SharedHomePageState {
               }
               _isPointerInOpenWithItem = true;
               _cancelAppSubmenuClose();
-              unawaited(
-                openSubmenu(box.localToGlobal(Offset.zero), box.size.width),
+              _scheduleAppSubmenuOpen(
+                origin: box.localToGlobal(Offset.zero),
+                width: box.size.width,
+                openSubmenu: openSubmenu,
               );
             },
             onExit: (_) {
               _isPointerInOpenWithItem = false;
+              _cancelAppSubmenuOpen();
               if (_suppressOpenWithItemExit) {
                 _scheduleAppSubmenuClose();
                 return;
@@ -205,8 +234,14 @@ extension _HomePageActions on _SharedHomePageState {
                 }
                 _isPointerInOpenWithItem = true;
                 _cancelAppSubmenuClose();
+                _cancelAppSubmenuOpen();
+                final requestId = _openWithSubmenuRequestId;
                 unawaited(
-                  openSubmenu(box.localToGlobal(Offset.zero), box.size.width),
+                  openSubmenu(
+                    box.localToGlobal(Offset.zero),
+                    box.size.width,
+                    requestId,
+                  ),
                 );
               },
               child: Row(
@@ -244,7 +279,7 @@ extension _HomePageActions on _SharedHomePageState {
   }) {
     return _buildSubmenuMenuItem(
       label: label,
-      openSubmenu: (origin, width) async {
+      openSubmenu: (origin, width, requestId) async {
         if (_isOpenWithSubmenuOpen) {
           return;
         }
@@ -253,6 +288,7 @@ extension _HomePageActions on _SharedHomePageState {
           anchorOrigin: origin,
           anchorWidth: width,
           path: path,
+          requestId: requestId,
         );
       },
     );
@@ -365,6 +401,7 @@ extension _HomePageActions on _SharedHomePageState {
     required Offset anchorOrigin,
     required double anchorWidth,
     required String path,
+    required int requestId,
   }) async {
     if (Platform.isMacOS) {
       final apps = await FileOpenService.listOpenWithApps(path);
@@ -372,7 +409,7 @@ extension _HomePageActions on _SharedHomePageState {
         _showSnack(widget.text.noCompatibleApps);
         return;
       }
-      if (!mounted) {
+      if (!mounted || requestId != _openWithSubmenuRequestId) {
         return;
       }
 
@@ -452,6 +489,7 @@ extension _HomePageActions on _SharedHomePageState {
   }) {
     _isOpenWithSubmenuOpen = true;
     _isPointerInOpenWithSubmenu = false;
+    _openWithSubmenuOpenTimer = null;
     _cancelAppSubmenuClose();
     _openWithSubmenuEntry?.remove();
     final overlay = Overlay.of(context, rootOverlay: true);
@@ -696,10 +734,12 @@ extension _HomePageActions on _SharedHomePageState {
         _openPreviewForSelection();
         break;
       case 'openWith':
+        _cancelAppSubmenuOpen();
         await _showOpenWithSubmenu(
           anchorOrigin: details.globalPosition,
           anchorWidth: 0,
           path: entry.path,
+          requestId: _openWithSubmenuRequestId,
         );
         break;
       case '_openWithDisabled':

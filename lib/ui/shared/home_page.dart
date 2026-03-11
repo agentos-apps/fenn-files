@@ -112,6 +112,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
   Timer? _typeAheadClearTimer;
 
   bool _entryContextMenuOpening = false;
+  Timer? _openWithSubmenuOpenTimer;
   Timer? _openWithSubmenuCloseTimer;
   Timer? _openWithSuppressItemExitTimer;
   OverlayEntry? _openWithSubmenuEntry;
@@ -119,6 +120,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
   bool _isPointerInOpenWithItem = false;
   bool _isPointerInOpenWithSubmenu = false;
   bool _suppressOpenWithItemExit = false;
+  int _openWithSubmenuRequestId = 0;
   bool _isLeftSidebarOpen = true;
   final Set<String> _selectedEntryPaths = <String>{};
   String? _selectionAnchorPath;
@@ -459,6 +461,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
   @override
   void dispose() {
     widget.state.removeListener(_syncControllersWithState);
+    _openWithSubmenuOpenTimer?.cancel();
     _openWithSubmenuCloseTimer?.cancel();
     _openWithSuppressItemExitTimer?.cancel();
     _typeAheadClearTimer?.cancel();
