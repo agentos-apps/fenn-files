@@ -196,6 +196,20 @@ extension _HomePageTabStrip on _SharedHomePageState {
     );
   }
 
+  Widget _buildHorizontalResizer({
+    required ValueChanged<double> onDrag,
+    required BlueBizColors colors,
+  }) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeRow,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragUpdate: (details) => onDrag(details.delta.dy),
+        child: Container(height: 1, color: colors.divider.withAlpha(160)),
+      ),
+    );
+  }
+
   Widget _buildTabStrip(BuildContext context, BlueBizColors colors) {
     final isMac = Platform.isMacOS;
     final state = widget.state;

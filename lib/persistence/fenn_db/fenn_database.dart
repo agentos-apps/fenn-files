@@ -210,16 +210,29 @@ class FennDatabase {
   static const String fennDirName = '.fenn';
   static const String _fallbackRootDirName = 'folders';
 
+  static String normalizeFolderPath(String folderPath) {
+    final absolute = Directory(folderPath).absolute.path;
+    try {
+      return Directory(absolute).resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return absolute;
+    }
+  }
+
   static Future<FennDatabase> openForFolder(String folderPath) async {
+    final normalizedFolderPath = normalizeFolderPath(folderPath);
     final fennDir = metadataDirectoryForFolder(
-      folderPath,
+      normalizedFolderPath,
       createIfMissing: true,
     );
     final dbPath = '${fennDir.path}${Platform.pathSeparator}fenn.db';
-    final db = FennDriftDatabase(folderPath: folderPath, dbPath: dbPath);
+    final db = FennDriftDatabase(
+      folderPath: normalizedFolderPath,
+      dbPath: dbPath,
+    );
     await db.customSelect('SELECT 1;').get();
     await db._upsertMeta('schema_version', '1');
-    return FennDatabase._(folderPath, dbPath, db);
+    return FennDatabase._(normalizedFolderPath, dbPath, db);
   }
 
   static Directory metadataDirectoryForFolder(
@@ -497,9 +510,10 @@ class FennDatabaseManager {
       <String, Future<FennDatabase>>{};
 
   Future<FennDatabase> open(String folderPath) {
+    final normalizedFolderPath = FennDatabase.normalizeFolderPath(folderPath);
     return _dbByFolder.putIfAbsent(
-      folderPath,
-      () => FennDatabase.openForFolder(folderPath),
+      normalizedFolderPath,
+      () => FennDatabase.openForFolder(normalizedFolderPath),
     );
   }
 

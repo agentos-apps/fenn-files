@@ -514,12 +514,12 @@ extension _HomePageActions on _SharedHomePageState {
     }
     final submenuStyle = _submenuTextStyle();
     const referenceLabel = 'reference';
-    final submenuWidth = _openWithMenuWidth(
-      <String>[widget.text.agentReferenceAction, referenceLabel],
-      submenuStyle,
-    );
-    final estimatedHeight =
-        (_menuItemHeight + (_appSubmenuVerticalPadding * 2)).toDouble();
+    final submenuWidth = _openWithMenuWidth(<String>[
+      widget.text.agentReferenceAction,
+      referenceLabel,
+    ], submenuStyle);
+    final estimatedHeight = (_menuItemHeight + (_appSubmenuVerticalPadding * 2))
+        .toDouble();
     final submenuPosition = _resolveSubmenuPosition(
       anchorOrigin: anchorOrigin,
       anchorWidth: anchorWidth,
@@ -938,7 +938,7 @@ extension _HomePageActions on _SharedHomePageState {
     final t = widget.text;
     final canPaste = widget.state.hasPasteableClipboard;
     final canUndo = widget.state.canUndoLastOperation;
-    final canOpenInTerminal = Platform.isMacOS && widget.state.isFolderTab;
+    final canOpenInTerminal = widget.state.isFolderTab;
     final action = await showMenu<String>(
       context: context,
       position: RelativeRect.fromLTRB(
@@ -978,13 +978,9 @@ extension _HomePageActions on _SharedHomePageState {
     } else if (action == 'undo') {
       await _undoLastOperation();
     } else if (action == 'openInTerminal') {
-      final ok = await FileOpenService.openDirectoryInTerminal(
-        directoryPath: widget.state.activeTab.currentPath,
-        appPath: '/Applications/Utilities/Terminal.app',
+      await _openEmbeddedTerminal(
+        workingDirectory: widget.state.activeTab.currentPath,
       );
-      if (!ok) {
-        _showSnack(widget.text.openInTerminalFailed);
-      }
     } else if (action == '_openWithDisabled' ||
         action == '_dismissPrimaryAfterSubmenuOutsideTap') {
       return;

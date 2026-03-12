@@ -1,4 +1,5 @@
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:chatkit_dart/chatkit_dart.dart';
 
 import '../models/enums.dart';
 
@@ -15,6 +16,8 @@ class SettingsStore {
   static const _folderCollapsedKey = 'folder_collapsed';
   static const _favoriteCollapsedKey = 'favorite_collapsed';
   static const _defaultFolderPathKey = 'default_folder_path';
+  static const _agentLlmModelIdKey = 'agent_llm_model_id';
+  static const _agentLlmModelNameKey = 'agent_llm_model_name';
 
   final Box<dynamic> _box;
 
@@ -123,5 +126,33 @@ class SettingsStore {
 
   Future<void> saveDefaultFolderPath(String path) {
     return _box.put(_defaultFolderPathKey, path);
+  }
+
+  ChatKitLlmSelection loadAgentLlmSelection() {
+    final rawId = _box.get(_agentLlmModelIdKey) as String?;
+    final id = rawId?.trim();
+    if (id == null || id.isEmpty) {
+      return const ChatKitLlmSelection.auto();
+    }
+    final rawName = _box.get(_agentLlmModelNameKey) as String?;
+    final name = rawName?.trim();
+    return ChatKitLlmSelection(
+      modelId: id,
+      modelName: (name == null || name.isEmpty) ? null : name,
+    );
+  }
+
+  Future<void> saveAgentLlmSelection(ChatKitLlmSelection selection) async {
+    if (selection.isAuto) {
+      await _box.delete(_agentLlmModelIdKey);
+      await _box.delete(_agentLlmModelNameKey);
+      return;
+    }
+    await _box.put(_agentLlmModelIdKey, selection.modelId);
+    if (selection.modelName == null || selection.modelName!.trim().isEmpty) {
+      await _box.delete(_agentLlmModelNameKey);
+      return;
+    }
+    await _box.put(_agentLlmModelNameKey, selection.modelName!.trim());
   }
 }

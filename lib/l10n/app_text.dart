@@ -44,6 +44,26 @@ class AppText {
   String get openWithFailed => isZh ? '打开方式失败' : 'Open with failed';
   String get openInTerminalFailed =>
       isZh ? '在终端中打开失败' : 'Open in Terminal failed';
+  String get terminal => isZh ? '终端' : 'Terminal';
+  String get terminalNewTab => isZh ? '新建终端' : 'New terminal';
+  String get terminalCollapse => isZh ? '收起终端' : 'Collapse terminal';
+  String get terminalCloseAll => isZh ? '全部关闭' : 'Close all';
+  String get terminalCloseTab => isZh ? '关闭终端' : 'Close terminal';
+  String get terminalCloseTabConfirmTitle => isZh ? '关闭终端' : 'Close terminal';
+  String get terminalCloseTabConfirmMessage =>
+      isZh ? '确定关闭这个终端标签页吗？' : 'Close this terminal tab?';
+  String get copyAction => isZh ? '复制' : 'Copy';
+  String get pasteAction => isZh ? '粘贴' : 'Paste';
+  String get sendToAgentAction => isZh ? '发送给Agent' : 'Send to Agent';
+  String get terminalCloseAllConfirmTitle =>
+      isZh ? '收起终端' : 'Collapse terminal';
+  String get terminalCloseAllConfirmMessage => isZh
+      ? '收起会关闭所有终端标签页，确定继续吗？'
+      : 'Collapsing will close all terminal tabs. Continue?';
+  String get terminalExitedTemplate =>
+      isZh ? '进程已退出，代码：{code}' : 'Process exited with code: {code}';
+  String get terminalLaunchFailedTemplate =>
+      isZh ? '终端启动失败：{message}' : 'Failed to start terminal: {message}';
   String get openInNewTab => isZh ? '在新标签页打开' : 'Open in New Tab';
   String get newTab => isZh ? '新建标签页' : 'New Tab';
   String get reopenClosedTab => isZh ? '重新打开已关闭标签页' : 'Reopen Closed Tab';
@@ -127,7 +147,8 @@ class AppText {
   String get agentSidebarTitle => isZh ? 'Fenn 助手' : 'Fenn Agent';
   String get agentActionMenu => isZh ? 'Agent操作' : 'Agent Actions';
   String get agentReferenceAction => 'Quota';
-  String get agentReferenceAdded => isZh ? '已添加到 Agent 输入框' : 'Added to Agent input';
+  String get agentReferenceAdded =>
+      isZh ? '已添加到 Agent 输入框' : 'Added to Agent input';
   String get agentClearTooltip => isZh ? '清空会话' : 'Clear chat';
   String get agentMoreTooltip => isZh ? '更多操作' : 'More actions';
   String get agentLogout => isZh ? '退出登录' : 'Logout';

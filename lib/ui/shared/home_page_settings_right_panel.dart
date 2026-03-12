@@ -210,9 +210,12 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
                 text: widget.text,
                 config: widget.agentConfig,
                 runtime: widget.agentRuntime,
+                initialLlmSelection: widget.initialAgentLlmSelection,
                 controller: _agentSidebarController,
                 onConfigSaved: widget.onAgentConfigSaved,
                 onLogout: widget.onAgentLogout,
+                onLlmModelSelectionChanged:
+                    widget.onAgentLlmSelectionChanged,
               ),
               SidePanelTab.property => _buildPropertyPanel(colors, entries),
             },
@@ -362,6 +365,7 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
     }
     return switch (kind) {
       _PreviewKind.image => _buildImagePreview(path: path, colors: colors),
+      _PreviewKind.ico => _buildIcoPreview(path: path, colors: colors),
       _PreviewKind.text => _buildTextPreview(path: path, colors: colors),
       _PreviewKind.pdf => _buildPdfPreview(path: path, entry: entry, colors: colors),
       _PreviewKind.archive => _buildZipPreview(path: path, colors: colors),
@@ -419,6 +423,47 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildIcoPreview({
+    required String path,
+    required BlueBizColors colors,
+  }) {
+    _compactPreviewFutureCache(_icoPreviewFutures);
+    final previewFuture = _icoPreviewFutures.putIfAbsent(
+      path,
+      () => IcoPreviewService.pngBytesForPath(path),
+    );
+
+    return FutureBuilder<Uint8List?>(
+      future: previewFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+        }
+
+        final bytes = snapshot.data;
+        if (bytes == null || bytes.isEmpty) {
+          return _buildPreviewPlaceholder(colors);
+        }
+
+        return Container(
+          color: colors.surface.withAlpha(120),
+          child: InteractiveViewer(
+            minScale: 0.5,
+            maxScale: 4,
+            child: Center(
+              child: Image.memory(
+                bytes,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) =>
+                    _buildPreviewPlaceholder(colors),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -1115,6 +1160,7 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
       'tiff',
       'svg',
     };
+    const icoExts = <String>{'ico'};
     const textExts = <String>{
       'txt',
       'md',
@@ -1163,6 +1209,9 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
 
     if (imageExts.contains(ext)) {
       return _PreviewKind.image;
+    }
+    if (icoExts.contains(ext)) {
+      return _PreviewKind.ico;
     }
     if (textExts.contains(ext)) {
       return _PreviewKind.text;
@@ -1906,6 +1955,7 @@ class _PathMeta {
 enum _PreviewKind {
   folder,
   image,
+  ico,
   text,
   pdf,
   archive,

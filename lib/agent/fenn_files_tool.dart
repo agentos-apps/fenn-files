@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -20,6 +21,7 @@ class FennFilesTool implements Tool {
       required String appPath,
     })?
     onOpenDirectoryInTerminal,
+    Future<bool> Function(String input)? onPtyInput,
   }) : _cwd = initialCwd,
        _onFilesChanged = onFilesChanged,
        _onOpenPath = onOpenPath ?? FileOpenService.open,
@@ -27,7 +29,8 @@ class FennFilesTool implements Tool {
            onListOpenWithApps ?? FileOpenService.listOpenWithApps,
        _onOpenWithPath = onOpenWithPath ?? FileOpenService.openWith,
        _onOpenDirectoryInTerminal =
-           onOpenDirectoryInTerminal ?? FileOpenService.openDirectoryInTerminal;
+           onOpenDirectoryInTerminal ?? FileOpenService.openDirectoryInTerminal,
+       _onPtyInput = onPtyInput;
 
   static const String _opentoolVersion = '1.0.0';
   static const String _toolVersion = '0.1.0';
@@ -41,6 +44,8 @@ class FennFilesTool implements Tool {
   static const String _treeName = 'tree';
   static const String _mkdirName = 'mkdir';
   static const String _readFileName = 'read_file';
+  static const String _runSafeCommandName = 'run_safe_command';
+  static const String _ptyInputName = 'pty_input';
   static const String _findName = 'find';
   static const String _globName = 'glob';
   static const String _fileStatName = 'file_stat';
@@ -62,6 +67,29 @@ class FennFilesTool implements Tool {
   static const int _defaultTreeLimit = 500;
   static const int _defaultTreeDepth = 2;
   static const int _defaultReadMaxBytes = 64 * 1024;
+  static const int _maxCommandOutputBytes = 64 * 1024;
+  static const Duration _commandTimeout = Duration(seconds: 30);
+  static const Set<String> _safeCommands = <String>{
+    'pwd',
+    'ls',
+    'tree',
+    'rg',
+    'cat',
+    'sed',
+    'head',
+    'tail',
+    'stat',
+    'file',
+    'which',
+    'realpath',
+    'dirname',
+    'basename',
+    'wc',
+    'mdls',
+    'du',
+    'find',
+    'xattr',
+  };
 
   final IndexQueryService _indexQueryService = IndexQueryService();
   final Future<void> Function()? _onFilesChanged;
@@ -74,11 +102,14 @@ class FennFilesTool implements Tool {
     required String appPath,
   })
   _onOpenDirectoryInTerminal;
+  Future<bool> Function(String input)? _onPtyInput;
   String? _cwd;
+  String? _workspaceRoot;
 
   @override
   Future<void> init() async {
     _cwd = Directory.current.path;
+    _workspaceRoot = _cwd;
   }
 
   @override
@@ -103,6 +134,12 @@ class FennFilesTool implements Tool {
     }
     if (name == _readFileName) {
       return _readFile(arguments);
+    }
+    if (name == _runSafeCommandName) {
+      return _runSafeCommand(arguments);
+    }
+    if (name == _ptyInputName) {
+      return _ptyInput(arguments);
     }
     if (name == _findName) {
       return _find(arguments);
@@ -366,6 +403,61 @@ class FennFilesTool implements Tool {
           ],
           return_: Return(
             name: 'ReadFileResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _runSafeCommandName,
+          description:
+              'Run a non-interactive command with a restricted allowlist. Returns stdout/stderr once the process exits.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'command',
+              description: 'Command enum name.',
+              schema: Schema(
+                type: SchemaType.STRING,
+                enum_: _safeCommands.toList(growable: false),
+              ),
+              required: true,
+            ),
+            Parameter(
+              name: 'args',
+              description:
+                  'Optional argument list. Pass each flag as a separate item (for example, use "-s", "-h" instead of "-sh").',
+              schema: Schema(
+                type: SchemaType.ARRAY,
+                items: Schema(type: SchemaType.STRING),
+              ),
+              required: false,
+            ),
+            Parameter(
+              name: 'cwd',
+              description:
+                  'Optional working directory. Must be inside allowed roots.',
+              schema: Schema(type: SchemaType.STRING),
+              required: false,
+            ),
+          ],
+          return_: Return(
+            name: 'RunSafeCommandResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _ptyInputName,
+          description:
+              'Insert text into the currently active embedded terminal. This only types into the terminal and does not execute unless the input includes a newline.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'input',
+              description:
+                  'Text to send to the active terminal. Include "\\n" only if execution should happen.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+          ],
+          return_: Return(
+            name: 'PtyInputResult',
             schema: Schema(type: SchemaType.OBJECT),
           ),
         ),
@@ -806,6 +898,10 @@ class FennFilesTool implements Tool {
   @override
   Future<void> dispose() async {}
 
+  void setPtyInputHandler(Future<bool> Function(String input)? handler) {
+    _onPtyInput = handler;
+  }
+
   void setWorkingDirectory(String path) {
     if (path.trim().isEmpty) {
       return;
@@ -1018,6 +1114,76 @@ class FennFilesTool implements Tool {
       return <String, dynamic>{
         'error': <String, dynamic>{
           'code': 'read_failed',
+          'message': e.toString(),
+        },
+      };
+    }
+  }
+
+  Future<Map<String, dynamic>> _runSafeCommand(
+    Map<String, dynamic>? arguments,
+  ) async {
+    final args = arguments ?? <String, dynamic>{};
+    final rawCommand = args['command'];
+    final providedArgs = _asStringList(args['args']);
+    final cwdInput = _asString(args['cwd'])?.trim();
+
+    if (rawCommand is! String || rawCommand.trim().isEmpty) {
+      return _invalidArgument('command must be a non-empty string enum.');
+    }
+
+    final command = rawCommand.trim();
+    final commandArgs = providedArgs;
+    if (!_safeCommands.contains(command)) {
+      return _invalidArgument('command not allowed: $command');
+    }
+
+    final resolvedCwd = _resolveAllowedCwd(cwdInput);
+    if (resolvedCwd == null) {
+      return _invalidArgument('cwd is outside allowed roots.');
+    }
+    final validationError = _validateCommandArgs(
+      command: command,
+      args: commandArgs,
+      cwd: resolvedCwd,
+    );
+    if (validationError != null) {
+      return _invalidArgument(validationError);
+    }
+
+    try {
+      final result = await Process.run(
+        command,
+        commandArgs,
+        workingDirectory: resolvedCwd,
+        runInShell: false,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+      ).timeout(_commandTimeout);
+
+      final stdoutText = _truncateOutput(result.stdout?.toString() ?? '');
+      final stderrText = _truncateOutput(result.stderr?.toString() ?? '');
+
+      return <String, dynamic>{
+        'command': command,
+        'args': commandArgs,
+        'cwd': resolvedCwd,
+        'exit_code': result.exitCode,
+        'stdout': stdoutText.text,
+        'stderr': stderrText.text,
+        if (stdoutText.truncated || stderrText.truncated) 'truncated': true,
+      };
+    } on TimeoutException {
+      return <String, dynamic>{
+        'error': <String, dynamic>{
+          'code': 'command_timeout',
+          'message': 'Command timed out after ${_commandTimeout.inSeconds}s.',
+        },
+      };
+    } catch (e) {
+      return <String, dynamic>{
+        'error': <String, dynamic>{
+          'code': 'command_failed',
           'message': e.toString(),
         },
       };
@@ -1297,6 +1463,46 @@ class FennFilesTool implements Tool {
       'directory_path': resolvedDirectoryPath,
       'app_path': _defaultMacOsTerminalAppPath,
       'opened': true,
+    };
+  }
+
+  Future<Map<String, dynamic>> _ptyInput(
+    Map<String, dynamic>? arguments,
+  ) async {
+    final input = _asString(arguments?['input'])?.trim();
+    if (input == null || input.isEmpty) {
+      return _invalidArgument('input is required.');
+    }
+
+    final callback = _onPtyInput;
+    if (callback == null) {
+      return <String, dynamic>{
+        'error': <String, dynamic>{
+          'code': 'pty_input_unavailable',
+          'message': 'PTY input bridge is not available.',
+        },
+      };
+    }
+
+    final accepted = await callback(input);
+    if (!accepted) {
+      return <String, dynamic>{
+        'error': <String, dynamic>{
+          'code': 'pty_input_failed',
+          'message': 'No active terminal is available to receive input.',
+        },
+      };
+    }
+
+    return <String, dynamic>{
+      'input': input,
+      'accepted': true,
+      'status': 'queued_in_terminal',
+      'executed': false,
+      'waiting_for_user_execution': !input.contains('\n'),
+      'message': input.contains('\n')
+          ? 'Input was sent to the embedded terminal, including newline.'
+          : 'Input was sent to the embedded terminal and is waiting for the user to execute it.',
     };
   }
 
@@ -2093,6 +2299,185 @@ Add-Type -AssemblyName Microsoft.VisualBasic
           : '$currentCwd${Platform.pathSeparator}',
     );
     return baseUri.resolve(expanded).toFilePath();
+  }
+
+  String _resolvePathFrom(String cwd, String input) {
+    final trimmed = input.trim();
+    if (trimmed.isEmpty) {
+      return cwd;
+    }
+    final expanded = _expandHome(trimmed);
+    if (_isAbsolutePath(expanded)) {
+      return Directory(expanded).absolute.path;
+    }
+    final baseUri = Uri.directory(
+      cwd.endsWith(Platform.pathSeparator)
+          ? cwd
+          : '$cwd${Platform.pathSeparator}',
+    );
+    return baseUri.resolve(expanded).toFilePath();
+  }
+
+  String? _validateCommandArgs({
+    required String command,
+    required List<String> args,
+    required String cwd,
+  }) {
+    for (final arg in args) {
+      if (arg.contains('\u0000')) {
+        return 'args contains invalid null byte.';
+      }
+    }
+
+    if (command == 'sed' &&
+        args.any((arg) => arg == '-i' || arg.startsWith('-i'))) {
+      return 'sed -i is not allowed.';
+    }
+
+    if (command == 'find') {
+      const banned = <String>{
+        '-delete',
+        '-exec',
+        '-execdir',
+        '-ok',
+        '-okdir',
+        '-quit',
+      };
+      for (final arg in args) {
+        if (banned.contains(arg)) {
+          return 'find flag not allowed: $arg';
+        }
+      }
+      const allowedFlags = <String>{
+        '-name',
+        '-iname',
+        '-path',
+        '-ipath',
+        '-type',
+        '-maxdepth',
+        '-mindepth',
+        '-size',
+        '-mtime',
+        '-atime',
+        '-ctime',
+        '-user',
+        '-group',
+        '-perm',
+        '-print',
+      };
+      for (var i = 0; i < args.length; i += 1) {
+        final arg = args[i];
+        if (arg.startsWith('-') && !allowedFlags.contains(arg)) {
+          return 'find flag not allowed: $arg';
+        }
+      }
+    }
+
+    if (command == 'du') {
+      const allowedFlags = <String>{
+        '-h',
+        '-s',
+        '-a',
+        '-k',
+        '-m',
+        '-d',
+        '--max-depth',
+      };
+      for (var i = 0; i < args.length; i += 1) {
+        final arg = args[i];
+        if (arg.startsWith('-')) {
+          if (RegExp(r'^-[A-Za-z]{2,}$').hasMatch(arg)) {
+            return 'run_safe_command does not support combined short flags. Please pass each flag separately (for example, use "-s", "-h" instead of "-sh").';
+          }
+          if (!allowedFlags.contains(arg)) {
+            return 'du flag not allowed: $arg';
+          }
+          if (arg == '-d' || arg == '--max-depth') {
+            if (i + 1 >= args.length) {
+              return 'du depth value is required after $arg.';
+            }
+            final depth = int.tryParse(args[i + 1]);
+            if (depth == null || depth < 0 || depth > 5) {
+              return 'du depth must be between 0 and 5.';
+            }
+          }
+        }
+      }
+    }
+
+    if (command == 'xattr') {
+      for (final arg in args) {
+        if (arg.startsWith('-') && arg != '-l') {
+          return 'xattr flag not allowed: $arg';
+        }
+      }
+    }
+
+    if (command == 'mdls') {
+      const allowedFlags = <String>{'-name', '-raw'};
+      for (var i = 0; i < args.length; i += 1) {
+        final arg = args[i];
+        if (arg.startsWith('-') && !allowedFlags.contains(arg)) {
+          return 'mdls flag not allowed: $arg';
+        }
+      }
+    }
+
+    if ((command == 'head' || command == 'tail' || command == 'wc') &&
+        args.any((arg) => arg == '-0')) {
+      return 'null-delimited mode is not allowed.';
+    }
+
+    // Validate any existing paths are within allowed roots.
+    for (final arg in args) {
+      if (arg.startsWith('-')) {
+        continue;
+      }
+      final resolved = _resolvePathFrom(cwd, arg);
+      final type = FileSystemEntity.typeSync(resolved, followLinks: false);
+      if (type != FileSystemEntityType.notFound && !_isPathAllowed(resolved)) {
+        return 'path is outside allowed roots: $arg';
+      }
+    }
+
+    return null;
+  }
+
+  String? _resolveAllowedCwd(String? input) {
+    final resolved = _resolvePath(input);
+    if (_isPathAllowed(resolved)) {
+      return resolved;
+    }
+    return null;
+  }
+
+  bool _isPathAllowed(String path) {
+    final normalized = _normalizePath(path);
+    final workspaceRoot = _workspaceRoot;
+    if (workspaceRoot != null &&
+        _isWithinDirectory(
+          parent: _normalizePath(workspaceRoot),
+          child: normalized,
+        )) {
+      return true;
+    }
+
+    final home = _normalizePath(_homeDirectory());
+    final homeLibrary = _normalizePath('$home${Platform.pathSeparator}Library');
+    if (_isWithinDirectory(parent: home, child: normalized)) {
+      if (_isWithinDirectory(parent: homeLibrary, child: normalized)) {
+        return false;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  ({String text, bool truncated}) _truncateOutput(String value) {
+    if (value.length <= _maxCommandOutputBytes) {
+      return (text: value, truncated: false);
+    }
+    return (text: value.substring(0, _maxCommandOutputBytes), truncated: true);
   }
 
   String _expandHome(String path) {

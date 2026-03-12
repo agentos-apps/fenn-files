@@ -28,8 +28,11 @@ class MacosHomePage extends StatelessWidget {
     required this.onDefaultFolderPathChanged,
     required this.agentConfig,
     required this.agentRuntime,
+    required this.initialAgentLlmSelection,
     required this.onAgentConfigSaved,
     required this.onAgentLogout,
+    required this.onAgentLlmSelectionChanged,
+    required this.onTerminalPtyInputHandlerChanged,
   });
 
   final ExplorerState state;
@@ -51,8 +54,12 @@ class MacosHomePage extends StatelessWidget {
   final ValueChanged<String> onDefaultFolderPathChanged;
   final AgentOsConfig agentConfig;
   final ChatKitRuntime agentRuntime;
+  final ChatKitLlmSelection initialAgentLlmSelection;
   final Future<void> Function(AgentOsConfig) onAgentConfigSaved;
   final Future<void> Function() onAgentLogout;
+  final ValueChanged<ChatKitLlmSelection> onAgentLlmSelectionChanged;
+  final ValueChanged<Future<bool> Function(String input)?>
+  onTerminalPtyInputHandlerChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -78,8 +85,11 @@ class MacosHomePage extends StatelessWidget {
       onDefaultFolderPathChanged: onDefaultFolderPathChanged,
       agentConfig: agentConfig,
       agentRuntime: agentRuntime,
+      initialAgentLlmSelection: initialAgentLlmSelection,
       onAgentConfigSaved: onAgentConfigSaved,
       onAgentLogout: onAgentLogout,
+      onAgentLlmSelectionChanged: onAgentLlmSelectionChanged,
+      onTerminalPtyInputHandlerChanged: onTerminalPtyInputHandlerChanged,
     );
   }
 }

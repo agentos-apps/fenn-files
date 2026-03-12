@@ -10,17 +10,21 @@ class AgentChatPanel extends StatelessWidget {
     required this.text,
     required this.config,
     required this.runtime,
+    required this.initialLlmSelection,
     required this.controller,
     required this.onConfigSaved,
     required this.onLogout,
+    required this.onLlmModelSelectionChanged,
   });
 
   final AppText text;
   final AgentOsConfig config;
   final ChatKitRuntime runtime;
+  final ChatKitLlmSelection initialLlmSelection;
   final AgentSidebarController controller;
   final Future<void> Function(AgentOsConfig) onConfigSaved;
   final Future<void> Function() onLogout;
+  final ValueChanged<ChatKitLlmSelection> onLlmModelSelectionChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +41,8 @@ class AgentChatPanel extends StatelessWidget {
       controller: controller,
       onConfigSaved: onConfigSaved,
       onLogout: onLogout,
+      initialLlmSelection: initialLlmSelection,
+      onLlmModelSelectionChanged: onLlmModelSelectionChanged,
       approvalFunctionNames: const <String>{
         'mkdir',
         'open_file',

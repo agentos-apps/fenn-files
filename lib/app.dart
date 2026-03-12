@@ -51,6 +51,7 @@ class _FennFilesAppState extends State<FennFilesApp> {
   late AgentOsConfig _agentConfig;
   late ChatKitRuntime _agentRuntime;
   late FennFilesTool _fennFilesTool;
+  late ChatKitLlmSelection _agentLlmSelection;
 
   @override
   void initState() {
@@ -73,6 +74,7 @@ class _FennFilesAppState extends State<FennFilesApp> {
       baseUrl: AgentOsConfig.defaultBaseUrl,
       bundleId: 'com.litevar.fennFiles',
     );
+    _agentLlmSelection = widget.settingsStore.loadAgentLlmSelection();
     _fennFilesTool = FennFilesTool(
       initialCwd: _explorerState.activeTab.currentPath,
       onFilesChanged: _explorerState.loadEntriesForActiveTab,
@@ -83,6 +85,9 @@ class _FennFilesAppState extends State<FennFilesApp> {
       tool: _fennFilesTool,
       capability: _buildAgentCapability(),
       approvalFunctionNames: _agentApprovalFunctionNames,
+    );
+    _agentRuntime.sessionController.restoreLlmModelSelection(
+      _agentLlmSelection,
     );
     _explorerState.addListener(_syncAgentToolCwd);
     if (Platform.isMacOS) {
@@ -244,6 +249,12 @@ class _FennFilesAppState extends State<FennFilesApp> {
     );
   }
 
+  void _onTerminalPtyInputHandlerChanged(
+    Future<bool> Function(String input)? handler,
+  ) {
+    _fennFilesTool.setPtyInputHandler(handler);
+  }
+
   Capability _buildAgentCapability() {
     return Capability(
       systemPrompt:
@@ -262,6 +273,8 @@ class _FennFilesAppState extends State<FennFilesApp> {
           'Use list_open_with_apps to discover available apps and the default app before calling open_with.\n'
           'Use open_with to open a file or folder with a specific app path.\n'
           'Use open_in_terminal to open a directory in Terminal when the user asks for that.\n'
+          'Use pty_input to type text into the embedded terminal. This writes into the current terminal tab, or opens one in the current folder if none exists. It does not execute unless the provided input includes a newline.\n'
+          'After calling pty_input, treat the result as queued terminal input, not command output. If waiting_for_user_execution is true, tell the user the text has been inserted into the terminal and is waiting for them to press Enter.\n'
           'Use cp/cp_many to copy files or folders, mv/mv_many to move or rename them, and rm/rm_many to move them to trash.\n'
           'When calling ls with sort_by=size or sort_by=time, prefer all=true so returned entries include bytes/time metadata.\n'
           'Treat rm as non-permanent trashing, not irreversible deletion.\n'
@@ -287,6 +300,11 @@ class _FennFilesAppState extends State<FennFilesApp> {
       _agentConfig = AgentOsConfig.empty;
     });
     _agentRuntime.updateConfig(_agentConfig);
+  }
+
+  void _onAgentLlmSelectionChanged(ChatKitLlmSelection selection) {
+    _agentLlmSelection = selection;
+    unawaited(widget.settingsStore.saveAgentLlmSelection(selection));
   }
 
   @override
@@ -348,8 +366,12 @@ class _FennFilesAppState extends State<FennFilesApp> {
               onDefaultFolderPathChanged: _onDefaultFolderPathChanged,
               agentConfig: _agentConfig,
               agentRuntime: _agentRuntime,
+              initialAgentLlmSelection: _agentLlmSelection,
               onAgentConfigSaved: _onAgentConfigSaved,
               onAgentLogout: _onAgentLogout,
+              onAgentLlmSelectionChanged: _onAgentLlmSelectionChanged,
+              onTerminalPtyInputHandlerChanged:
+                  _onTerminalPtyInputHandlerChanged,
             );
           }
 
@@ -374,8 +396,11 @@ class _FennFilesAppState extends State<FennFilesApp> {
             onDefaultFolderPathChanged: _onDefaultFolderPathChanged,
             agentConfig: _agentConfig,
             agentRuntime: _agentRuntime,
+            initialAgentLlmSelection: _agentLlmSelection,
             onAgentConfigSaved: _onAgentConfigSaved,
             onAgentLogout: _onAgentLogout,
+            onAgentLlmSelectionChanged: _onAgentLlmSelectionChanged,
+            onTerminalPtyInputHandlerChanged: _onTerminalPtyInputHandlerChanged,
           );
         },
       ),
