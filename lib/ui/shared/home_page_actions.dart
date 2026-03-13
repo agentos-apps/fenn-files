@@ -309,10 +309,14 @@ extension _HomePageActions on _SharedHomePageState {
           return;
         }
         _activateAppSubmenuItemExitSuppression();
+        final canAddToAgent = await _canAddSelectedImageToAgent(
+          selectedEntries,
+        );
         _showAgentActionsSubmenu(
           anchorOrigin: origin,
           anchorWidth: width,
           selectedEntries: selectedEntries,
+          canAddToAgent: canAddToAgent,
           requestId: requestId,
         );
       },
@@ -507,19 +511,19 @@ extension _HomePageActions on _SharedHomePageState {
     required Offset anchorOrigin,
     required double anchorWidth,
     required List<FsEntry> selectedEntries,
+    required bool canAddToAgent,
     required int requestId,
   }) {
     if (!mounted || requestId != _openWithSubmenuRequestId) {
       return;
     }
     final submenuStyle = _submenuTextStyle();
-    const referenceLabel = 'reference';
     final submenuWidth = _openWithMenuWidth(<String>[
+      widget.text.agentAddAction,
       widget.text.agentReferenceAction,
-      referenceLabel,
     ], submenuStyle);
-    final estimatedHeight = (_menuItemHeight + (_appSubmenuVerticalPadding * 2))
-        .toDouble();
+    final estimatedHeight =
+        ((_menuItemHeight * 2) + (_appSubmenuVerticalPadding * 2)).toDouble();
     final submenuPosition = _resolveSubmenuPosition(
       anchorOrigin: anchorOrigin,
       anchorWidth: anchorWidth,
@@ -534,6 +538,15 @@ extension _HomePageActions on _SharedHomePageState {
         padding: const EdgeInsets.symmetric(vertical: 4),
         shrinkWrap: true,
         children: [
+          _buildAgentActionItem(
+            label: widget.text.agentAddAction,
+            style: submenuStyle,
+            enabled: canAddToAgent,
+            onTap: () async {
+              _removeAppSubmenu(closePrimary: true);
+              await _addImageEntryToAgent(selectedEntries);
+            },
+          ),
           _buildAgentActionItem(
             label: widget.text.agentReferenceAction,
             style: submenuStyle,
@@ -667,18 +680,20 @@ extension _HomePageActions on _SharedHomePageState {
   Widget _buildAgentActionItem({
     required String label,
     required TextStyle style,
+    bool enabled = true,
     required Future<void> Function() onTap,
   }) {
     final colors = _colors(context);
     return _HoverMenuItem(
       height: _menuItemHeight,
       hoverColor: colors.hover.withAlpha(26),
-      onTap: onTap,
+      enabled: enabled,
+      onTap: enabled ? onTap : null,
       child: Text(
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: style,
+        style: style.copyWith(color: enabled ? style.color : colors.subtleText),
       ),
     );
   }
@@ -720,6 +735,91 @@ extension _HomePageActions on _SharedHomePageState {
     return '```\n$payload\n```\n';
   }
 
+  static const Set<String> _agentImageExtensions = <String>{
+    '.png',
+    '.jpg',
+    '.jpeg',
+    '.gif',
+    '.webp',
+    '.bmp',
+    '.heic',
+  };
+
+  bool _isImagePath(String path) {
+    return _agentImageExtensions.contains(p.extension(path).toLowerCase());
+  }
+
+  String _mimeTypeForImagePath(String path) {
+    switch (p.extension(path).toLowerCase()) {
+      case '.png':
+        return 'image/png';
+      case '.jpg':
+      case '.jpeg':
+        return 'image/jpeg';
+      case '.gif':
+        return 'image/gif';
+      case '.webp':
+        return 'image/webp';
+      case '.bmp':
+        return 'image/bmp';
+      case '.heic':
+        return 'image/heic';
+      default:
+        return 'image/png';
+    }
+  }
+
+  Future<bool> _supportsAgentImageInput() async {
+    try {
+      final sessionController = widget.agentRuntime.sessionController;
+      final models = await sessionController.listLlmModels();
+      if (models.isEmpty) {
+        return false;
+      }
+      final selection = sessionController.llmSelection;
+      final currentModelName = sessionController.currentModelName?.trim();
+      if (!selection.isAuto) {
+        final selectedId = selection.modelId?.trim();
+        if (selectedId != null && selectedId.isNotEmpty) {
+          for (final model in models) {
+            if (model.id == selectedId) {
+              return model.isVisionLanguage;
+            }
+          }
+        }
+      }
+      if (currentModelName == null || currentModelName.isEmpty) {
+        return false;
+      }
+      final normalizedCurrentName = currentModelName.toLowerCase();
+      for (final model in models) {
+        final alias = model.alias?.trim().toLowerCase();
+        if (model.name.trim().toLowerCase() == normalizedCurrentName ||
+            (alias != null &&
+                alias.isNotEmpty &&
+                alias == normalizedCurrentName)) {
+          return model.isVisionLanguage;
+        }
+      }
+    } catch (_) {
+      return false;
+    }
+    return false;
+  }
+
+  Future<bool> _canAddSelectedImageToAgent(
+    List<FsEntry> selectedEntries,
+  ) async {
+    if (selectedEntries.length != 1) {
+      return false;
+    }
+    final entry = selectedEntries.first;
+    if (entry.isDirectory || !_isImagePath(entry.path)) {
+      return false;
+    }
+    return _supportsAgentImageInput();
+  }
+
   Future<void> _quoteEntriesToAgent(List<FsEntry> selectedEntries) async {
     if (selectedEntries.isEmpty) {
       return;
@@ -739,6 +839,42 @@ extension _HomePageActions on _SharedHomePageState {
           }
           await _agentSidebarController.addDraft(draft);
         });
+      }
+    } catch (_) {
+      if (mounted) {
+        _showSnack(widget.text.openFailed);
+      }
+    }
+  }
+
+  Future<void> _addImageEntryToAgent(List<FsEntry> selectedEntries) async {
+    if (!await _canAddSelectedImageToAgent(selectedEntries)) {
+      return;
+    }
+    final entry = selectedEntries.first;
+    try {
+      final bytes = await File(entry.path).readAsBytes();
+      if (bytes.isEmpty) {
+        return;
+      }
+      widget.state.openPanelTab(SidePanelTab.aiChat);
+      if (mounted) {
+        _update(() {});
+      }
+      final dataUrl =
+          'data:${_mimeTypeForImagePath(entry.path)};base64,${base64Encode(bytes)}';
+      if (_agentSidebarController.isAttached) {
+        await _agentSidebarController.addDraftImage(dataUrl);
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!_agentSidebarController.isAttached) {
+            return;
+          }
+          await _agentSidebarController.addDraftImage(dataUrl);
+        });
+      }
+      if (mounted) {
+        _showSnack(widget.text.agentImageAdded);
       }
     } catch (_) {
       if (mounted) {
@@ -1748,12 +1884,14 @@ class _HoverMenuItem extends StatefulWidget {
     required this.onTap,
     required this.hoverColor,
     required this.height,
+    this.enabled = true,
   });
 
   final Widget child;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final Color hoverColor;
   final double height;
+  final bool enabled;
 
   @override
   State<_HoverMenuItem> createState() => _HoverMenuItemState();
@@ -1765,8 +1903,15 @@ class _HoverMenuItemState extends State<_HoverMenuItem> {
   @override
   Widget build(BuildContext context) {
     return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
+      cursor: widget.enabled
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
+      onEnter: (_) {
+        if (!widget.enabled) {
+          return;
+        }
+        setState(() => _hovered = true);
+      },
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -1776,7 +1921,9 @@ class _HoverMenuItemState extends State<_HoverMenuItem> {
           height: widget.height,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           alignment: Alignment.centerLeft,
-          color: _hovered ? widget.hoverColor : Colors.transparent,
+          color: _hovered && widget.enabled
+              ? widget.hoverColor
+              : Colors.transparent,
           child: widget.child,
         ),
       ),

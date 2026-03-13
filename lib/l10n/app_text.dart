@@ -146,9 +146,12 @@ class AppText {
 
   String get agentSidebarTitle => isZh ? 'Fenn 助手' : 'Fenn Agent';
   String get agentActionMenu => isZh ? 'Agent操作' : 'Agent Actions';
-  String get agentReferenceAction => 'Quota';
+  String get agentAddAction => isZh ? '添加' : 'Add';
+  String get agentReferenceAction => isZh ? '引用' : 'Reference';
   String get agentReferenceAdded =>
       isZh ? '已添加到 Agent 输入框' : 'Added to Agent input';
+  String get agentImageAdded =>
+      isZh ? '已添加到 Agent 图片附件' : 'Added to Agent image attachments';
   String get agentClearTooltip => isZh ? '清空会话' : 'Clear chat';
   String get agentMoreTooltip => isZh ? '更多操作' : 'More actions';
   String get agentLogout => isZh ? '退出登录' : 'Logout';
