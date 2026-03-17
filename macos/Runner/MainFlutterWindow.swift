@@ -343,6 +343,20 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
           return
         }
         result(NSWorkspace.shared.openFile(path))
+      case "revealItems":
+        guard let paths = args["paths"] as? [String] else {
+          result(false)
+          return
+        }
+        let existingURLs = paths
+          .map { URL(fileURLWithPath: $0) }
+          .filter { FileManager.default.fileExists(atPath: $0.path) }
+        guard !existingURLs.isEmpty else {
+          result(false)
+          return
+        }
+        NSWorkspace.shared.activateFileViewerSelecting(existingURLs)
+        result(true)
       case "listOpenWithApps":
         guard let path = args["path"] as? String else {
           result([[String: Any]]())

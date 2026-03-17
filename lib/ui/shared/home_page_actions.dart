@@ -298,6 +298,12 @@ extension _HomePageActions on _SharedHomePageState {
     return _menuItem('openInTerminal', label);
   }
 
+  PopupMenuItem<String> _buildOpenInFileManagerMenuItem({
+    required String label,
+  }) {
+    return _menuItem('openInFileManager', label);
+  }
+
   PopupMenuItem<String> _buildAgentMenuItem({
     required String label,
     required List<FsEntry> selectedEntries,
@@ -328,6 +334,56 @@ extension _HomePageActions on _SharedHomePageState {
     if (!ok) {
       _showSnack(widget.text.openFailed);
     }
+  }
+
+  Future<void> _openCurrentFolderInFileManager() async {
+    final currentPath = widget.state.activeTab.currentPath;
+    final ok = await FileOpenService.open(currentPath);
+    if (!ok && mounted) {
+      _showSnack(widget.text.openInFileManagerFailed);
+    }
+  }
+
+  Future<void> _revealEntriesInFileManager(List<FsEntry> entries) async {
+    if (entries.isEmpty) {
+      return;
+    }
+
+    if (entries.length == 1 && entries.first.isDirectory) {
+      final ok = await FileOpenService.open(entries.first.path);
+      if (!ok && mounted) {
+        _showSnack(widget.text.openInFileManagerFailed);
+      }
+      return;
+    }
+
+    final groups = <String, List<String>>{};
+    for (final entry in entries) {
+      final parentPath = p.dirname(entry.path);
+      groups.putIfAbsent(parentPath, () => <String>[]).add(entry.path);
+    }
+
+    var allSucceeded = true;
+    for (final paths in groups.values) {
+      final ok = await FileOpenService.revealInFileManager(paths);
+      if (!ok) {
+        allSucceeded = false;
+      }
+    }
+
+    if (!allSucceeded && mounted) {
+      _showSnack(widget.text.openInFileManagerFailed);
+    }
+  }
+
+  Future<void> _openEntryInFileManager(FsEntry entry) async {
+    final entries = _selectedEntriesForContext(entry);
+    final okEntries = entries.isNotEmpty ? entries : <FsEntry>[entry];
+    await _revealEntriesInFileManager(okEntries);
+  }
+
+  Future<void> _openSelectedEntriesInFileManager(List<FsEntry> entries) async {
+    await _revealEntriesInFileManager(entries);
   }
 
   FsEntry? _findEntryByPath(String path) {
@@ -979,10 +1035,14 @@ extension _HomePageActions on _SharedHomePageState {
             t.openInNewTab,
             shortcut: _platformShortcut('Shift+Enter'),
           ),
+        if (!isMultiSelection && entry.isDirectory)
+          _buildOpenInFileManagerMenuItem(label: t.openInFileManager),
         if (!isMultiSelection && !entry.isDirectory)
           _menuItem('open', t.open, shortcut: _platformShortcut('Enter')),
         if (!isMultiSelection && !entry.isDirectory)
           _buildOpenWithMenuItem(path: entry.path, label: t.openWith),
+        if (selectedEntries.isNotEmpty && (isMultiSelection || !entry.isDirectory))
+          _buildOpenInFileManagerMenuItem(label: t.openInFileManager),
         if (!isMultiSelection) const PopupMenuDivider(height: 8),
         if (!isMultiSelection)
           _menuItem('preview', t.preview, shortcut: 'Space'),
@@ -1021,6 +1081,13 @@ extension _HomePageActions on _SharedHomePageState {
         break;
       case 'open':
         await _openEntry(entry.path);
+        break;
+      case 'openInFileManager':
+        if (isMultiSelection) {
+          await _openSelectedEntriesInFileManager(selectedEntries);
+        } else {
+          await _openEntryInFileManager(entry);
+        }
         break;
       case 'preview':
         _openPreviewForSelection();
@@ -1100,6 +1167,10 @@ extension _HomePageActions on _SharedHomePageState {
         ),
         if (canOpenInTerminal) const PopupMenuDivider(height: 8),
         if (canOpenInTerminal)
+          _buildOpenInFileManagerMenuItem(label: t.openInFileManager),
+        if (canOpenInTerminal)
+          const PopupMenuDivider(height: 8),
+        if (canOpenInTerminal)
           _buildOpenInTerminalMenuItem(label: t.openInTerminal),
         const PopupMenuDivider(height: 8),
         _menuItem('property', t.property),
@@ -1113,6 +1184,8 @@ extension _HomePageActions on _SharedHomePageState {
       await _pasteIntoCurrentDirectory();
     } else if (action == 'undo') {
       await _undoLastOperation();
+    } else if (action == 'openInFileManager') {
+      await _openCurrentFolderInFileManager();
     } else if (action == 'openInTerminal') {
       await _openEmbeddedTerminal(
         workingDirectory: widget.state.activeTab.currentPath,

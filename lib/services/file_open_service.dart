@@ -84,6 +84,34 @@ class FileOpenService {
     return false;
   }
 
+  static Future<bool> revealInFileManager(List<String> paths) async {
+    final normalizedPaths = paths
+        .map((path) => path.trim())
+        .where((path) => path.isNotEmpty)
+        .toList(growable: false);
+    if (normalizedPaths.isEmpty) {
+      return false;
+    }
+    for (final path in normalizedPaths) {
+      if (!File(path).existsSync() && !Directory(path).existsSync()) {
+        return false;
+      }
+    }
+
+    if (Platform.isMacOS || Platform.isWindows) {
+      try {
+        final ok = await _channel.invokeMethod<bool>('revealItems', {
+          'paths': normalizedPaths,
+        });
+        return ok ?? false;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    return false;
+  }
+
   static Future<bool> openPathForTool({
     required String path,
     required Future<bool> Function(String path) openDirectoryInApp,

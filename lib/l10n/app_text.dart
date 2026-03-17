@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui';
 
 import '../models/enums.dart';
@@ -34,6 +35,15 @@ class AppText {
   String get open => isZh ? '打开' : 'Open';
   String get openWith => isZh ? '打开方式' : 'Open with';
   String get openInTerminal => isZh ? '在终端中打开' : 'Open in Terminal';
+  String get openInFileManager {
+    if (Platform.isMacOS) {
+      return isZh ? '在访达中打开' : 'Open in Finder';
+    }
+    if (Platform.isWindows) {
+      return isZh ? '在资源管理器中打开' : 'Open in Explorer';
+    }
+    return isZh ? '在文件管理器中打开' : 'Open in File Manager';
+  }
   String get chooseApplication => isZh ? '选择应用' : 'Choose Application';
   String get appPathHint =>
       isZh ? '请输入应用路径（例如 /Applications/TextEdit.app）' : 'Enter app path';
@@ -44,6 +54,15 @@ class AppText {
   String get openWithFailed => isZh ? '打开方式失败' : 'Open with failed';
   String get openInTerminalFailed =>
       isZh ? '在终端中打开失败' : 'Open in Terminal failed';
+  String get openInFileManagerFailed {
+    if (Platform.isMacOS) {
+      return isZh ? '在访达中打开失败' : 'Open in Finder failed';
+    }
+    if (Platform.isWindows) {
+      return isZh ? '在资源管理器中打开失败' : 'Open in Explorer failed';
+    }
+    return isZh ? '在文件管理器中打开失败' : 'Open in File Manager failed';
+  }
   String get terminal => isZh ? '终端' : 'Terminal';
   String get terminalNewTab => isZh ? '新建终端' : 'New terminal';
   String get terminalCollapse => isZh ? '收起终端' : 'Collapse terminal';
