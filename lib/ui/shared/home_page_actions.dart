@@ -1542,10 +1542,22 @@ extension _HomePageActions on _SharedHomePageState {
     );
   }
 
+  bool _focusTreeContainsEditableText(FocusNode? node) {
+    FocusNode? current = node;
+    while (current != null) {
+      if (current.context?.widget is EditableText) {
+        return true;
+      }
+      current = current.parent;
+    }
+    return false;
+  }
+
   bool _isEditingText() {
-    final primaryFocus = FocusManager.instance.primaryFocus;
-    final focusWidget = primaryFocus?.context?.widget;
-    return focusWidget is EditableText;
+    if (_renameFocusNode.hasFocus || _renameFocusNode.hasPrimaryFocus) {
+      return true;
+    }
+    return _focusTreeContainsEditableText(FocusManager.instance.primaryFocus);
   }
 
   List<FsEntry> _orderedEntriesForKeyboard(List<FsEntry> entries) {
