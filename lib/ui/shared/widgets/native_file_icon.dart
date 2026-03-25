@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/cupertino.dart';
@@ -22,7 +23,30 @@ class NativeFileIcon extends StatefulWidget {
 }
 
 class _NativeFileIconState extends State<NativeFileIcon> {
+  static const Set<String> _imageExtensions = <String>{
+    'png',
+    'jpg',
+    'jpeg',
+    'gif',
+    'bmp',
+    'webp',
+    'heic',
+    'heif',
+  };
+
   late Future<Uint8List?> _iconFuture;
+
+  bool get _shouldShowImageThumbnail {
+    if (widget.entry.isDirectory) {
+      return false;
+    }
+    final dotIndex = widget.entry.name.lastIndexOf('.');
+    if (dotIndex < 0 || dotIndex == widget.entry.name.length - 1) {
+      return false;
+    }
+    final extension = widget.entry.name.substring(dotIndex + 1).toLowerCase();
+    return _imageExtensions.contains(extension);
+  }
 
   @override
   void initState() {
@@ -47,6 +71,25 @@ class _NativeFileIconState extends State<NativeFileIcon> {
 
   @override
   Widget build(BuildContext context) {
+    if (_shouldShowImageThumbnail) {
+      final cacheSize =
+          (widget.size * MediaQuery.devicePixelRatioOf(context))
+              .clamp(widget.size, 256)
+              .round();
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(widget.size * 0.16),
+        child: Image.file(
+          File(widget.entry.path),
+          width: widget.size,
+          height: widget.size,
+          fit: BoxFit.cover,
+          filterQuality: FilterQuality.low,
+          cacheWidth: cacheSize,
+          errorBuilder: (context, error, stackTrace) => _buildFallbackIcon(),
+        ),
+      );
+    }
+
     return FutureBuilder<Uint8List?>(
       future: _iconFuture,
       builder: (context, snapshot) {
@@ -61,14 +104,16 @@ class _NativeFileIconState extends State<NativeFileIcon> {
           );
         }
 
-        return Icon(
-          widget.entry.isDirectory
-              ? CupertinoIcons.folder_fill
-              : CupertinoIcons.doc,
-          size: widget.size,
-          color: widget.fallbackColor,
-        );
+        return _buildFallbackIcon();
       },
+    );
+  }
+
+  Widget _buildFallbackIcon() {
+    return Icon(
+      widget.entry.isDirectory ? CupertinoIcons.folder_fill : CupertinoIcons.doc,
+      size: widget.size,
+      color: widget.fallbackColor,
     );
   }
 }

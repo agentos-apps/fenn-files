@@ -929,9 +929,6 @@ extension _HomePageActions on _SharedHomePageState {
           await _agentSidebarController.addDraftImage(dataUrl);
         });
       }
-      if (mounted) {
-        _showSnack(widget.text.agentImageAdded);
-      }
     } catch (_) {
       if (mounted) {
         _showSnack(widget.text.openFailed);
