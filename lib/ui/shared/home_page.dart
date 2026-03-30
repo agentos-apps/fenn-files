@@ -144,6 +144,8 @@ class _SharedHomePageState extends State<SharedHomePage> {
   String? _previewTargetPath;
   String? _renamingEntryPath;
   bool _inlineRenameHasFocused = false;
+  Timer? _pendingInlineRenameTimer;
+  String? _pendingInlineRenamePath;
   String? _lastPrimaryTapPath;
   DateTime? _lastPrimaryTapAt;
   String? _selectionScopeKey;
@@ -283,8 +285,29 @@ class _SharedHomePageState extends State<SharedHomePage> {
     _lastPrimaryTapAt = now;
 
     if (shouldStartRename) {
-      _startInlineRename(entry);
+      _scheduleInlineRename(entry);
+      return;
     }
+    _cancelPendingInlineRename();
+  }
+
+  void _scheduleInlineRename(FsEntry entry) {
+    _cancelPendingInlineRename();
+    _pendingInlineRenamePath = entry.path;
+    _pendingInlineRenameTimer = Timer(const Duration(milliseconds: 260), () {
+      _pendingInlineRenameTimer = null;
+      if (!mounted || _pendingInlineRenamePath != entry.path) {
+        return;
+      }
+      _pendingInlineRenamePath = null;
+      _startInlineRename(entry);
+    });
+  }
+
+  void _cancelPendingInlineRename() {
+    _pendingInlineRenameTimer?.cancel();
+    _pendingInlineRenameTimer = null;
+    _pendingInlineRenamePath = null;
   }
 
   void _ensureSelectionForContext(FsEntry entry) {
@@ -499,6 +522,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
     _openWithSubmenuCloseTimer?.cancel();
     _openWithSuppressItemExitTimer?.cancel();
     _typeAheadClearTimer?.cancel();
+    _pendingInlineRenameTimer?.cancel();
     _openWithSubmenuEntry?.remove();
     _openWithSubmenuEntry = null;
     _disposePreviewMediaController();
@@ -528,6 +552,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
         _previewTargetPath = null;
         _renamingEntryPath = null;
         _inlineRenameHasFocused = false;
+        _cancelPendingInlineRename();
         _lastPrimaryTapPath = null;
         _lastPrimaryTapAt = null;
         _clearTypeAheadBuffer();
@@ -555,6 +580,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
     _previewTargetPath = null;
     _renamingEntryPath = null;
     _inlineRenameHasFocused = false;
+    _cancelPendingInlineRename();
     _lastPrimaryTapPath = null;
     _lastPrimaryTapAt = null;
     _clearTypeAheadBuffer();

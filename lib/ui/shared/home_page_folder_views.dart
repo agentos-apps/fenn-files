@@ -268,6 +268,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
                           },
                           child: GestureDetector(
                             onDoubleTap: () {
+                              _cancelPendingInlineRename();
                               if (_renamingEntryPath != null) {
                                 return;
                               }
@@ -507,6 +508,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
                     },
                     child: GestureDetector(
                       onDoubleTap: () {
+                        _cancelPendingInlineRename();
                         if (_renamingEntryPath != null) {
                           return;
                         }
