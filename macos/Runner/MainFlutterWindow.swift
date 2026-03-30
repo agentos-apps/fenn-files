@@ -141,14 +141,31 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   private func orderedAppDictionaries(
     for fileURL: URL
   ) -> [[String: Any]] {
-    let defaultAppURL: URL? = {
-      if #available(macOS 12.0, *) {
-        return NSWorkspace.shared.urlForApplication(toOpen: fileURL)
+    let defaultAppURL = self.defaultAppURL(for: fileURL)
+    let orderedURLs = self.orderedAppURLs(for: fileURL)
+
+    var seen = Set<String>()
+    return orderedURLs.compactMap { url in
+      let appPath = url.path
+      if seen.contains(appPath) {
+        return nil
       }
-      let legacy = LSCopyDefaultApplicationURLForURL(fileURL as CFURL, .all, nil)?
-        .takeRetainedValue() as URL?
-      return legacy
-    }()
+      seen.insert(appPath)
+      return self.appDictionary(for: url, isDefault: appPath == defaultAppURL?.path)
+    }
+  }
+
+  private func defaultAppURL(for fileURL: URL) -> URL? {
+    if #available(macOS 12.0, *) {
+      return NSWorkspace.shared.urlForApplication(toOpen: fileURL)
+    }
+    let legacy = LSCopyDefaultApplicationURLForURL(fileURL as CFURL, .all, nil)?
+      .takeRetainedValue() as URL?
+    return legacy
+  }
+
+  private func orderedAppURLs(for fileURL: URL) -> [URL] {
+    let defaultAppURL = self.defaultAppURL(for: fileURL)
     let appURLs: [URL]
     if #available(macOS 12.0, *) {
       appURLs = NSWorkspace.shared.urlsForApplications(toOpen: fileURL)
@@ -165,22 +182,20 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     for url in appURLs where url.path != defaultAppURL?.path {
       orderedURLs.append(url)
     }
+    return orderedURLs
+  }
 
-    var seen = Set<String>()
-    return orderedURLs.compactMap { url in
-      let appInfo = self.appInfo(for: url)
-      let appPath = url.path
-      if seen.contains(appPath) {
-        return nil
-      }
-      seen.insert(appPath)
-      return [
-        "name": appInfo.name,
-        "path": appPath,
-        "version": appInfo.version ?? "",
-        "isDefault": appPath == defaultAppURL?.path,
-      ]
-    }
+  private func appDictionary(
+    for appURL: URL,
+    isDefault: Bool = false
+  ) -> [String: Any] {
+    let appInfo = self.appInfo(for: appURL)
+    return [
+      "name": appInfo.name,
+      "path": appURL.path,
+      "version": appInfo.version ?? "",
+      "isDefault": isDefault,
+    ]
   }
 
   private func appInfo(
@@ -364,6 +379,27 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         }
         let fileURL = URL(fileURLWithPath: path)
         result(self.orderedAppDictionaries(for: fileURL))
+      case "defaultOpenWithAppPath":
+        guard let path = args["path"] as? String else {
+          result(nil)
+          return
+        }
+        let fileURL = URL(fileURLWithPath: path)
+        result(self.defaultAppURL(for: fileURL)?.path)
+      case "listOpenWithAppPaths":
+        guard let path = args["path"] as? String else {
+          result([String]())
+          return
+        }
+        let fileURL = URL(fileURLWithPath: path)
+        result(self.orderedAppURLs(for: fileURL).map(\.path))
+      case "getOpenWithAppInfo":
+        guard let appPath = args["appPath"] as? String else {
+          result(nil)
+          return
+        }
+        let appURL = URL(fileURLWithPath: appPath)
+        result(self.appDictionary(for: appURL))
       case "listTerminalApps":
         do {
           result(try self.orderedTerminalAppDictionaries())

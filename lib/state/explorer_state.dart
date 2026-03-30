@@ -384,6 +384,23 @@ class ExplorerState extends ChangeNotifier {
     return result;
   }
 
+  void _invalidateFilteredCache() {
+    _filteredCacheTabId = null;
+    _filteredCacheShowHidden = null;
+    _filteredCacheFilter = null;
+    _filteredCacheSource = null;
+    _filteredCacheResult = null;
+  }
+
+  void _sortEntries(List<FsEntry> entries) {
+    entries.sort((a, b) {
+      if (a.isDirectory != b.isDirectory) {
+        return a.isDirectory ? -1 : 1;
+      }
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+  }
+
   Future<void> renameEntry(FsEntry entry, String nextName) async {
     final oldEntity =
         FileSystemEntity.typeSync(entry.path) == FileSystemEntityType.directory
@@ -393,6 +410,7 @@ class ExplorerState extends ChangeNotifier {
     final newPath = '$parent/$nextName';
     try {
       await oldEntity.rename(newPath);
+      final renamedStat = FileStat.statSync(newPath);
       _pushUndo(
         _UndoOperation.move(
           entries: <_UndoPathPair>[
@@ -411,7 +429,26 @@ class ExplorerState extends ChangeNotifier {
           success: true,
         ),
       );
-      await loadEntriesForActiveTab();
+      final tabId = activeTab.id;
+      final currentEntries = _entriesByTabId[tabId];
+      if (currentEntries != null) {
+        final nextEntries = List<FsEntry>.from(currentEntries);
+        final index = nextEntries.indexWhere((item) => item.path == entry.path);
+        if (index != -1) {
+          nextEntries[index] = FsEntry(
+            path: newPath,
+            name: nextName,
+            isDirectory: entry.isDirectory,
+            createdAt: entry.createdAt,
+            updatedAt: renamedStat.modified,
+            size: renamedStat.size,
+          );
+          _sortEntries(nextEntries);
+          _entriesByTabId[tabId] = nextEntries;
+          _invalidateFilteredCache();
+          notifyListeners();
+        }
+      }
     } catch (_) {
       unawaited(
         _operationLogService.log(

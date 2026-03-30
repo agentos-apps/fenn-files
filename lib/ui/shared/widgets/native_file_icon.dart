@@ -12,11 +12,13 @@ class NativeFileIcon extends StatefulWidget {
     required this.entry,
     required this.size,
     required this.fallbackColor,
+    this.preferFastRendering = false,
   });
 
   final FsEntry entry;
   final double size;
   final Color fallbackColor;
+  final bool preferFastRendering;
 
   @override
   State<NativeFileIcon> createState() => _NativeFileIconState();
@@ -71,11 +73,13 @@ class _NativeFileIconState extends State<NativeFileIcon> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.preferFastRendering) {
+      return _buildFallbackIcon();
+    }
     if (_shouldShowImageThumbnail) {
-      final cacheSize =
-          (widget.size * MediaQuery.devicePixelRatioOf(context))
-              .clamp(widget.size, 256)
-              .round();
+      final cacheSize = (widget.size * MediaQuery.devicePixelRatioOf(context))
+          .clamp(widget.size, 256)
+          .round();
       return ClipRRect(
         borderRadius: BorderRadius.circular(widget.size * 0.16),
         child: Image.file(
@@ -111,7 +115,9 @@ class _NativeFileIconState extends State<NativeFileIcon> {
 
   Widget _buildFallbackIcon() {
     return Icon(
-      widget.entry.isDirectory ? CupertinoIcons.folder_fill : CupertinoIcons.doc,
+      widget.entry.isDirectory
+          ? CupertinoIcons.folder_fill
+          : CupertinoIcons.doc,
       size: widget.size,
       color: widget.fallbackColor,
     );

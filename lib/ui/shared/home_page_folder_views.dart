@@ -28,6 +28,9 @@ extension _HomePageFolderViews on _SharedHomePageState {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) {
+          if (_renamingEntryPath != null) {
+            return;
+          }
           _resyncKeyboardStateSafely();
           _keyboardFocusNode.requestFocus();
         },
@@ -62,6 +65,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
 
   Widget _buildListView(BlueBizColors colors, List<FsEntry> entries) {
     final sortedEntries = _sortedEntriesForList(entries);
+    final useFastListIcons = sortedEntries.length >= 200;
     return LayoutBuilder(
       builder: (context, constraints) {
         final tableWidth = constraints.maxWidth - 24;
@@ -182,11 +186,10 @@ extension _HomePageFolderViews on _SharedHomePageState {
               ),
             ),
             Expanded(
-              child: ListView.separated(
+              child: ListView.builder(
                 controller: _listScrollController,
+                itemExtent: 35,
                 itemCount: sortedEntries.length,
-                separatorBuilder: (_, index) =>
-                    Divider(height: 1, color: colors.divider),
                 itemBuilder: (context, index) {
                   final entry = sortedEntries[index];
                   final dragPaths = _dragSelectionForEntry(entry);
@@ -256,6 +259,9 @@ extension _HomePageFolderViews on _SharedHomePageState {
                             if ((event.buttons & 1) == 0) {
                               return;
                             }
+                            if (_renamingEntryPath == entry.path) {
+                              return;
+                            }
                             _resyncKeyboardStateSafely();
                             _keyboardFocusNode.requestFocus();
                             _handleEntryTap(entry, sortedEntries);
@@ -280,6 +286,9 @@ extension _HomePageFolderViews on _SharedHomePageState {
                               colWidths: colWidths,
                               colors: colors,
                               dragHover: dragHover,
+                              showBottomBorder:
+                                  index < sortedEntries.length - 1,
+                              preferFastIcon: useFastListIcons,
                             ),
                           ),
                         );
@@ -300,6 +309,8 @@ extension _HomePageFolderViews on _SharedHomePageState {
     required List<double> colWidths,
     required BlueBizColors colors,
     bool dragHover = false,
+    bool showBottomBorder = false,
+    bool preferFastIcon = false,
   }) {
     final nameColor = _entryNameColor(colors, entry.path);
     return Container(
@@ -309,6 +320,9 @@ extension _HomePageFolderViews on _SharedHomePageState {
         color: dragHover
             ? colors.hover.withAlpha(44)
             : _rowBackgroundColor(colors, entry.path),
+        border: showBottomBorder
+            ? Border(bottom: BorderSide(color: colors.divider))
+            : null,
       ),
       foregroundDecoration: BoxDecoration(
         border: Border(
@@ -329,6 +343,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
                 NativeFileIcon(
                   entry: entry,
                   size: _listEntryIconSize,
+                  preferFastRendering: preferFastIcon,
                   fallbackColor: entry.isDirectory
                       ? colors.accent
                       : colors.subtleText,
@@ -358,24 +373,30 @@ extension _HomePageFolderViews on _SharedHomePageState {
           SizedBox(width: _listHeaderSeparatorWidth),
           SizedBox(
             width: colWidths[1],
-            child: _EllipsisTooltipText(
+            child: Text(
               _formatDate(entry.createdAt),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 11, color: colors.subtleText),
             ),
           ),
           SizedBox(width: _listHeaderSeparatorWidth),
           SizedBox(
             width: colWidths[2],
-            child: _EllipsisTooltipText(
+            child: Text(
               _formatDate(entry.updatedAt),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 11, color: colors.subtleText),
             ),
           ),
           SizedBox(width: _listHeaderSeparatorWidth),
           SizedBox(
             width: colWidths[3],
-            child: _EllipsisTooltipText(
+            child: Text(
               entry.isDirectory ? '-' : _formatSize(entry.size),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 11, color: colors.subtleText),
             ),
           ),
@@ -394,8 +415,6 @@ extension _HomePageFolderViews on _SharedHomePageState {
             if ((event.buttons & 1) == 0) {
               return;
             }
-            _resyncKeyboardStateSafely();
-            _keyboardFocusNode.requestFocus();
             final hitIndex = _gridIndexAtLocalPosition(
               localPosition: event.localPosition,
               viewportSize: constraints.biggest,
@@ -404,6 +423,8 @@ extension _HomePageFolderViews on _SharedHomePageState {
             if (hitIndex != null) {
               return;
             }
+            _resyncKeyboardStateSafely();
+            _keyboardFocusNode.requestFocus();
             _gridSelectionStartLocal = event.localPosition;
             _gridSelectionRectLocal = Rect.fromPoints(
               event.localPosition,
@@ -475,6 +496,9 @@ extension _HomePageFolderViews on _SharedHomePageState {
                   return Listener(
                     onPointerDown: (event) {
                       if ((event.buttons & 1) == 0) {
+                        return;
+                      }
+                      if (_renamingEntryPath == entry.path) {
                         return;
                       }
                       _resyncKeyboardStateSafely();

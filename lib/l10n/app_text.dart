@@ -44,11 +44,13 @@ class AppText {
     }
     return isZh ? '在文件管理器中打开' : 'Open in File Manager';
   }
+
   String get chooseApplication => isZh ? '选择应用' : 'Choose Application';
   String get appPathHint =>
       isZh ? '请输入应用路径（例如 /Applications/TextEdit.app）' : 'Enter app path';
   String get noCompatibleApps =>
       isZh ? '未找到可打开该文件的应用' : 'No compatible apps found';
+  String get loading => isZh ? '加载中…' : 'Loading…';
   String get noTerminalApps => isZh ? '未找到可用的终端应用' : 'No terminal apps found';
   String get openFailed => isZh ? '打开失败' : 'Open failed';
   String get openWithFailed => isZh ? '打开方式失败' : 'Open with failed';
@@ -63,6 +65,7 @@ class AppText {
     }
     return isZh ? '在文件管理器中打开失败' : 'Open in File Manager failed';
   }
+
   String get terminal => isZh ? '终端' : 'Terminal';
   String get terminalNewTab => isZh ? '新建终端' : 'New terminal';
   String get terminalCollapse => isZh ? '收起终端' : 'Collapse terminal';

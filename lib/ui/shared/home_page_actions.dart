@@ -2,7 +2,7 @@ part of 'home_page.dart';
 
 extension _HomePageActions on _SharedHomePageState {
   static const double _appSubmenuGap = 2;
-  static const Duration _appSubmenuOpenDelay = Duration(seconds: 1);
+  static const Duration _appSubmenuOpenDelay = Duration(milliseconds: 180);
   static const Duration _appSubmenuCloseDelay = Duration(milliseconds: 140);
   static const double _appSubmenuVerticalPadding = 4;
   static const double _appSubmenuMaxHeight = 360;
@@ -132,12 +132,6 @@ extension _HomePageActions on _SharedHomePageState {
       fontWeight: FontWeight.w400,
       height: 1.1,
     );
-  }
-
-  String _openWithMenuLabel(OpenWithApp app, Map<String, int> nameCounts) {
-    final duplicated = (nameCounts[app.name] ?? 0) > 1;
-    final hasVersion = app.version != null && app.version!.isNotEmpty;
-    return duplicated && hasVersion ? '${app.name} ${app.version}' : app.name;
   }
 
   double _openWithMenuWidth(List<String> labels, TextStyle style) {
@@ -485,82 +479,277 @@ extension _HomePageActions on _SharedHomePageState {
     required int requestId,
   }) async {
     if (Platform.isMacOS) {
-      final apps = await FileOpenService.listOpenWithApps(path);
-      if (apps.isEmpty) {
-        _showSnack(widget.text.noCompatibleApps);
-        return;
-      }
-      if (!mounted || requestId != _openWithSubmenuRequestId) {
-        return;
-      }
-
-      final nameCounts = <String, int>{};
-      for (final app in apps) {
-        nameCounts[app.name] = (nameCounts[app.name] ?? 0) + 1;
-      }
-      OpenWithApp? defaultApp;
-      for (final app in apps) {
-        if (app.isDefault) {
-          defaultApp = app;
-          break;
-        }
-      }
-      final otherApps = apps
-          .where((app) => defaultApp == null || app.path != defaultApp.path)
-          .toList();
-      final orderedApps = <OpenWithApp>[...otherApps];
-      if (defaultApp != null) {
-        orderedApps.insert(0, defaultApp);
-      }
       final submenuStyle = _submenuTextStyle();
-      final submenuWidth = _openWithMenuWidth(
-        orderedApps.map((app) => _openWithMenuLabel(app, nameCounts)).toList(),
-        submenuStyle,
+      final menuState = ValueNotifier<_OpenWithSubmenuState>(
+        _OpenWithSubmenuState.loading(),
       );
-      final dividerCount = defaultApp != null && otherApps.isNotEmpty ? 1 : 0;
-      final estimatedHeight =
-          ((orderedApps.length * _menuItemHeight) +
-                  (dividerCount * 1) +
-                  (_appSubmenuVerticalPadding * 2))
-              .clamp(0, _appSubmenuMaxHeight)
-              .toDouble();
+      final submenuWidthNotifier = ValueNotifier<double>(
+        _openWithMenuWidth(<String>[widget.text.loading], submenuStyle),
+      );
       final submenuPosition = _resolveSubmenuPosition(
         anchorOrigin: anchorOrigin,
         anchorWidth: anchorWidth,
-        submenuWidth: submenuWidth,
-        submenuHeight: estimatedHeight,
+        submenuWidth: submenuWidthNotifier.value,
+        submenuHeight: (_menuItemHeight * 3) + (_appSubmenuVerticalPadding * 2),
       );
 
       _showAppSubmenuOverlay(
         globalPosition: submenuPosition,
-        submenuWidth: submenuWidth,
-        child: ListView(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          shrinkWrap: true,
-          children: [
-            if (defaultApp case final app?)
-              _buildOpenWithAppItem(
-                app: app,
-                path: path,
-                label: _openWithMenuLabel(app, nameCounts),
-                style: submenuStyle,
-              ),
-            if (defaultApp != null && otherApps.isNotEmpty)
-              Divider(height: 1, color: _colors(context).divider),
-            for (final app in otherApps)
-              _buildOpenWithAppItem(
-                app: app,
-                path: path,
-                label: _openWithMenuLabel(app, nameCounts),
-                style: submenuStyle,
-              ),
-          ],
+        submenuWidthListenable: submenuWidthNotifier,
+        child: ValueListenableBuilder<_OpenWithSubmenuState>(
+          valueListenable: menuState,
+          builder: (context, state, _) {
+            return _buildOpenWithSubmenuContent(
+              state: state,
+              path: path,
+              style: submenuStyle,
+            );
+          },
+        ),
+      );
+      unawaited(
+        _populateOpenWithSubmenu(
+          path: path,
+          requestId: requestId,
+          stateNotifier: menuState,
+          widthNotifier: submenuWidthNotifier,
+          style: submenuStyle,
         ),
       );
       return;
     }
 
     await _openEntryWith(path);
+  }
+
+  Future<void> _populateOpenWithSubmenu({
+    required String path,
+    required int requestId,
+    required ValueNotifier<_OpenWithSubmenuState> stateNotifier,
+    required ValueNotifier<double> widthNotifier,
+    required TextStyle style,
+  }) async {
+    try {
+      final defaultPath = await FileOpenService.defaultOpenWithAppPath(path);
+      if (!mounted || requestId != _openWithSubmenuRequestId) {
+        return;
+      }
+      if (defaultPath != null) {
+        stateNotifier.value = stateNotifier.value.copyWith(
+          defaultApp: _OpenWithAppRow.loading(defaultPath, isDefault: true),
+        );
+        _updateOpenWithSubmenuWidth(
+          state: stateNotifier.value,
+          widthNotifier: widthNotifier,
+          style: style,
+        );
+
+        unawaited(
+          FileOpenService.appInfoForPath(defaultPath, isDefault: true).then((
+            app,
+          ) {
+            if (!mounted ||
+                requestId != _openWithSubmenuRequestId ||
+                app == null) {
+              return;
+            }
+            stateNotifier.value = stateNotifier.value.copyWith(
+              defaultApp: _OpenWithAppRow.loaded(app),
+              hasResolvedAnyResult: true,
+            );
+            _updateOpenWithSubmenuWidth(
+              state: stateNotifier.value,
+              widthNotifier: widthNotifier,
+              style: style,
+            );
+          }),
+        );
+      }
+
+      final appPaths = await FileOpenService.listOpenWithAppPaths(path);
+      if (!mounted || requestId != _openWithSubmenuRequestId) {
+        return;
+      }
+      if (appPaths.isEmpty) {
+        stateNotifier.value = _OpenWithSubmenuState.empty();
+        return;
+      }
+
+      final otherPaths = appPaths
+          .where((appPath) => appPath != defaultPath)
+          .toList(growable: false);
+      stateNotifier.value = stateNotifier.value.copyWith(
+        others: otherPaths
+            .map((appPath) => _OpenWithAppRow.loading(appPath))
+            .toList(growable: false),
+        isLoadingOthers: otherPaths.isNotEmpty,
+        hasResolvedAnyResult: defaultPath != null,
+      );
+      _updateOpenWithSubmenuWidth(
+        state: stateNotifier.value,
+        widthNotifier: widthNotifier,
+        style: style,
+      );
+
+      if (defaultPath == null && otherPaths.isEmpty) {
+        stateNotifier.value = _OpenWithSubmenuState.empty();
+        return;
+      }
+
+      for (final appPath in otherPaths) {
+        unawaited(
+          FileOpenService.appInfoForPath(appPath).then((app) {
+            if (!mounted ||
+                requestId != _openWithSubmenuRequestId ||
+                app == null) {
+              return;
+            }
+            final currentOthers = List<_OpenWithAppRow>.from(
+              stateNotifier.value.others,
+            );
+            final index = currentOthers.indexWhere(
+              (item) => item.path == appPath,
+            );
+            if (index == -1) {
+              return;
+            }
+            currentOthers[index] = _OpenWithAppRow.loaded(app);
+            final unresolved = currentOthers.any((item) => item.app == null);
+            stateNotifier.value = stateNotifier.value.copyWith(
+              others: currentOthers,
+              isLoadingOthers: unresolved,
+              hasResolvedAnyResult: true,
+            );
+            _updateOpenWithSubmenuWidth(
+              state: stateNotifier.value,
+              widthNotifier: widthNotifier,
+              style: style,
+            );
+          }),
+        );
+      }
+    } catch (_) {
+      if (!mounted || requestId != _openWithSubmenuRequestId) {
+        return;
+      }
+      stateNotifier.value = _OpenWithSubmenuState.empty();
+    }
+  }
+
+  void _updateOpenWithSubmenuWidth({
+    required _OpenWithSubmenuState state,
+    required ValueNotifier<double> widthNotifier,
+    required TextStyle style,
+  }) {
+    final labels = <String>[];
+    if (state.defaultApp case final defaultRow?) {
+      labels.add(defaultRow.displayLabel(widget.text.loading));
+    }
+    labels.addAll(
+      state.others.map((row) => row.displayLabel(widget.text.loading)),
+    );
+    if (labels.isEmpty) {
+      labels.add(widget.text.loading);
+    }
+    widthNotifier.value = _openWithMenuWidth(labels, style);
+  }
+
+  Widget _buildOpenWithSubmenuContent({
+    required _OpenWithSubmenuState state,
+    required String path,
+    required TextStyle style,
+  }) {
+    final colors = _colors(context);
+    if (state.isEmpty) {
+      return SizedBox(
+        width: double.infinity,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Text(
+            widget.text.noCompatibleApps,
+            style: style.copyWith(color: colors.subtleText),
+          ),
+        ),
+      );
+    }
+
+    final children = <Widget>[
+      if (state.defaultApp case final row?)
+        _buildOpenWithAppRowWidget(row: row, path: path, style: style),
+      if (state.defaultApp != null && state.others.isNotEmpty)
+        Divider(height: 1, color: colors.divider),
+      for (final row in state.others)
+        _buildOpenWithAppRowWidget(row: row, path: path, style: style),
+    ];
+
+    if (children.isEmpty) {
+      children.add(
+        _buildOpenWithLoadingRow(label: widget.text.loading, style: style),
+      );
+      children.add(
+        _buildOpenWithLoadingRow(label: widget.text.loading, style: style),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      shrinkWrap: true,
+      children: children,
+    );
+  }
+
+  Widget _buildOpenWithAppRowWidget({
+    required _OpenWithAppRow row,
+    required String path,
+    required TextStyle style,
+  }) {
+    final app = row.app;
+    if (app == null) {
+      return _buildOpenWithLoadingRow(
+        label: row.displayLabel(widget.text.loading),
+        style: style,
+      );
+    }
+    return _buildOpenWithAppItem(
+      app: app,
+      path: path,
+      label: row.displayLabel(widget.text.loading),
+      style: style,
+    );
+  }
+
+  Widget _buildOpenWithLoadingRow({
+    required String label,
+    required TextStyle style,
+  }) {
+    final colors = _colors(context);
+    return SizedBox(
+      height: _menuItemHeight,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 1.6,
+                color: colors.subtleText,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style.copyWith(color: colors.subtleText),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _showAgentActionsSubmenu({
@@ -589,7 +778,7 @@ extension _HomePageActions on _SharedHomePageState {
 
     _showAppSubmenuOverlay(
       globalPosition: submenuPosition,
-      submenuWidth: submenuWidth,
+      submenuWidthListenable: ValueNotifier<double>(submenuWidth),
       child: ListView(
         padding: const EdgeInsets.symmetric(vertical: 4),
         shrinkWrap: true,
@@ -618,7 +807,7 @@ extension _HomePageActions on _SharedHomePageState {
 
   void _showAppSubmenuOverlay({
     required Offset globalPosition,
-    required double submenuWidth,
+    required ValueNotifier<double> submenuWidthListenable,
     required Widget child,
   }) {
     _isOpenWithSubmenuOpen = true;
@@ -659,24 +848,29 @@ extension _HomePageActions on _SharedHomePageState {
                 },
                 child: Material(
                   color: Colors.transparent,
-                  child: Container(
-                    constraints: BoxConstraints(
-                      minWidth: submenuWidth,
-                      maxWidth: submenuWidth,
-                      maxHeight: _appSubmenuMaxHeight,
-                    ),
-                    decoration: ShapeDecoration(
-                      color: menuColor,
-                      shape: menuShape,
-                      shadows: const [
-                        BoxShadow(
-                          blurRadius: 18,
-                          offset: Offset(0, 8),
-                          color: Color(0x33000000),
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: submenuWidthListenable,
+                    builder: (context, submenuWidth, _) {
+                      return Container(
+                        constraints: BoxConstraints(
+                          minWidth: submenuWidth,
+                          maxWidth: submenuWidth,
+                          maxHeight: _appSubmenuMaxHeight,
                         ),
-                      ],
-                    ),
-                    child: child,
+                        decoration: ShapeDecoration(
+                          color: menuColor,
+                          shape: menuShape,
+                          shadows: const [
+                            BoxShadow(
+                              blurRadius: 18,
+                              offset: Offset(0, 8),
+                              color: Color(0x33000000),
+                            ),
+                          ],
+                        ),
+                        child: child,
+                      );
+                    },
                   ),
                 ),
               ),
@@ -1038,7 +1232,8 @@ extension _HomePageActions on _SharedHomePageState {
           _menuItem('open', t.open, shortcut: _platformShortcut('Enter')),
         if (!isMultiSelection && !entry.isDirectory)
           _buildOpenWithMenuItem(path: entry.path, label: t.openWith),
-        if (selectedEntries.isNotEmpty && (isMultiSelection || !entry.isDirectory))
+        if (selectedEntries.isNotEmpty &&
+            (isMultiSelection || !entry.isDirectory))
           _buildOpenInFileManagerMenuItem(label: t.openInFileManager),
         if (!isMultiSelection) const PopupMenuDivider(height: 8),
         if (!isMultiSelection)
@@ -1165,8 +1360,7 @@ extension _HomePageActions on _SharedHomePageState {
         if (canOpenInTerminal) const PopupMenuDivider(height: 8),
         if (canOpenInTerminal)
           _buildOpenInFileManagerMenuItem(label: t.openInFileManager),
-        if (canOpenInTerminal)
-          const PopupMenuDivider(height: 8),
+        if (canOpenInTerminal) const PopupMenuDivider(height: 8),
         if (canOpenInTerminal)
           _buildOpenInTerminalMenuItem(label: t.openInTerminal),
         const PopupMenuDivider(height: 8),
@@ -1451,6 +1645,7 @@ extension _HomePageActions on _SharedHomePageState {
 
     _update(() {
       _renamingEntryPath = entry.path;
+      _inlineRenameHasFocused = false;
       _renameController.text = name;
       _renameController.selection = TextSelection(
         baseOffset: 0,
@@ -1476,6 +1671,7 @@ extension _HomePageActions on _SharedHomePageState {
 
     _update(() {
       _renamingEntryPath = null;
+      _inlineRenameHasFocused = false;
       _renameController.clear();
     });
 
@@ -1511,7 +1707,6 @@ extension _HomePageActions on _SharedHomePageState {
       child: TextField(
         controller: _renameController,
         focusNode: _renameFocusNode,
-        autofocus: true,
         maxLines: 1,
         style: fieldStyle,
         strutStyle: StrutStyle(
@@ -1904,6 +2099,75 @@ extension _HomePageActions on _SharedHomePageState {
       LogicalKeyboardKey.fn,
     );
     return isFnPressed && event.physicalKey == PhysicalKeyboardKey.f2;
+  }
+}
+
+class _OpenWithSubmenuState {
+  const _OpenWithSubmenuState({
+    this.defaultApp,
+    this.others = const <_OpenWithAppRow>[],
+    this.isLoadingOthers = false,
+    this.isEmpty = false,
+    this.hasResolvedAnyResult = false,
+  });
+
+  final _OpenWithAppRow? defaultApp;
+  final List<_OpenWithAppRow> others;
+  final bool isLoadingOthers;
+  final bool isEmpty;
+  final bool hasResolvedAnyResult;
+
+  factory _OpenWithSubmenuState.loading() =>
+      const _OpenWithSubmenuState(isLoadingOthers: true);
+
+  factory _OpenWithSubmenuState.empty() =>
+      const _OpenWithSubmenuState(isEmpty: true);
+
+  _OpenWithSubmenuState copyWith({
+    _OpenWithAppRow? defaultApp,
+    List<_OpenWithAppRow>? others,
+    bool? isLoadingOthers,
+    bool? isEmpty,
+    bool? hasResolvedAnyResult,
+  }) {
+    return _OpenWithSubmenuState(
+      defaultApp: defaultApp ?? this.defaultApp,
+      others: others ?? this.others,
+      isLoadingOthers: isLoadingOthers ?? this.isLoadingOthers,
+      isEmpty: isEmpty ?? this.isEmpty,
+      hasResolvedAnyResult: hasResolvedAnyResult ?? this.hasResolvedAnyResult,
+    );
+  }
+}
+
+class _OpenWithAppRow {
+  const _OpenWithAppRow({
+    required this.path,
+    required this.isDefault,
+    this.app,
+  });
+
+  final String path;
+  final bool isDefault;
+  final OpenWithApp? app;
+
+  factory _OpenWithAppRow.loading(String path, {bool isDefault = false}) =>
+      _OpenWithAppRow(path: path, isDefault: isDefault);
+
+  factory _OpenWithAppRow.loaded(OpenWithApp app) =>
+      _OpenWithAppRow(path: app.path, isDefault: app.isDefault, app: app);
+
+  String displayLabel(String fallback) {
+    final currentApp = app;
+    if (currentApp == null) {
+      final name = p.basenameWithoutExtension(path).trim();
+      return name.isEmpty ? fallback : name;
+    }
+    final version = currentApp.version;
+    if (version != null && version.isNotEmpty) {
+      return '${currentApp.name} $version';
+    }
+    return currentApp.name;
   }
 }
 

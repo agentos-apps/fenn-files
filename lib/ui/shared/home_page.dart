@@ -143,6 +143,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
   String? _selectionAnchorPath;
   String? _previewTargetPath;
   String? _renamingEntryPath;
+  bool _inlineRenameHasFocused = false;
   String? _lastPrimaryTapPath;
   DateTime? _lastPrimaryTapAt;
   String? _selectionScopeKey;
@@ -463,7 +464,11 @@ class _SharedHomePageState extends State<SharedHomePage> {
     widget.state.addListener(_syncControllersWithState);
     widget.onTerminalPtyInputHandlerChanged(_handlePtyInput);
     _renameFocusNode.addListener(() {
-      if (!_renameFocusNode.hasFocus) {
+      if (_renameFocusNode.hasFocus) {
+        _inlineRenameHasFocused = true;
+        return;
+      }
+      if (_renamingEntryPath != null && _inlineRenameHasFocused) {
         unawaited(_commitInlineRename());
       }
     });
@@ -522,6 +527,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
         _selectionAnchorPath = null;
         _previewTargetPath = null;
         _renamingEntryPath = null;
+        _inlineRenameHasFocused = false;
         _lastPrimaryTapPath = null;
         _lastPrimaryTapAt = null;
         _clearTypeAheadBuffer();
@@ -548,6 +554,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
     _selectionAnchorPath = null;
     _previewTargetPath = null;
     _renamingEntryPath = null;
+    _inlineRenameHasFocused = false;
     _lastPrimaryTapPath = null;
     _lastPrimaryTapAt = null;
     _clearTypeAheadBuffer();
