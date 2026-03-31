@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.litevar" "\0"
-            VALUE "FileDescription", "fenn_files" "\0"
+            VALUE "FileDescription", "Fenn" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "fenn_files" "\0"
+            VALUE "InternalName", "Fenn" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.litevar. All rights reserved." "\0"
-            VALUE "OriginalFilename", "fenn_files.exe" "\0"
-            VALUE "ProductName", "fenn_files" "\0"
+            VALUE "OriginalFilename", "Fenn.exe" "\0"
+            VALUE "ProductName", "Fenn" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
