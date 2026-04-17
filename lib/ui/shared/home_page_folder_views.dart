@@ -3,6 +3,16 @@ part of 'home_page.dart';
 extension _HomePageFolderViews on _SharedHomePageState {
   Widget _buildFolderArea(BlueBizColors colors, List<FsEntry> entries) {
     final state = widget.state;
+    final filter = state.isFolderTab ? state.activeTab.filter.trim() : '';
+    final visibleTotal = state.showHidden
+        ? state.activeEntries.length
+        : state.activeEntries
+              .where(
+                (entry) =>
+                    !entry.name.startsWith('.') &&
+                    !entry.name.startsWith('~\$'),
+              )
+              .length;
     if (!state.isFolderTab) {
       return _buildSettingsPage(colors);
     }
@@ -41,22 +51,68 @@ extension _HomePageFolderViews on _SharedHomePageState {
         },
         child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: colors.divider),
-            ),
-            child: entries.isEmpty
-                ? Center(
-                    child: Text(
-                      widget.text.emptyFolder,
-                      style: TextStyle(color: colors.subtleText),
-                    ),
-                  )
-                : widget.state.activeTab.viewMode == FolderViewMode.list
-                ? _buildListView(colors, entries)
-                : _buildGridView(colors, entries),
+          child: Column(
+            children: [
+              if (filter.isNotEmpty)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.panel,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: colors.divider),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          widget.text.isZh
+                              ? '当前筛选："$filter"，显示 ${entries.length}/$visibleTotal 个项目'
+                              : 'Filter "$filter" is active, showing ${entries.length}/$visibleTotal items',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colors.subtleText,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          _filterController.clear();
+                          state.setFilter('');
+                        },
+                        child: Text(widget.text.isZh ? '清除' : 'Clear'),
+                      ),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: colors.divider),
+                  ),
+                  child: entries.isEmpty
+                      ? Center(
+                          child: Text(
+                            filter.isEmpty
+                                ? widget.text.emptyFolder
+                                : (widget.text.isZh
+                                      ? '没有匹配当前筛选的文件'
+                                      : 'No files match the current filter'),
+                            style: TextStyle(color: colors.subtleText),
+                          ),
+                        )
+                      : widget.state.activeTab.viewMode == FolderViewMode.list
+                      ? _buildListView(colors, entries)
+                      : _buildGridView(colors, entries),
+                ),
+              ),
+            ],
           ),
         ),
       ),

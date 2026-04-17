@@ -211,6 +211,17 @@ class ExplorerState extends ChangeNotifier {
     return Directory(path).existsSync();
   }
 
+  void _clearFilterForPathChange(ExplorerTab tab, String nextPath) {
+    if (tab.kind != ExplorerTabKind.folder) {
+      return;
+    }
+    if (tab.currentPath == nextPath || tab.filter.isEmpty) {
+      return;
+    }
+    tab.filter = '';
+    _invalidateFilteredCache();
+  }
+
   Future<bool> openFolderInCurrentTab(String path) async {
     final tab = activeTab;
     if (tab.kind != ExplorerTabKind.folder) {
@@ -219,6 +230,7 @@ class ExplorerState extends ChangeNotifier {
     if (!Directory(path).existsSync()) {
       return false;
     }
+    _clearFilterForPathChange(tab, path);
     tab.navigateTo(path);
     tab.title = folderName(path);
     notifyListeners();
@@ -296,6 +308,8 @@ class ExplorerState extends ChangeNotifier {
     if (tab.kind != ExplorerTabKind.folder || !tab.canGoBack) {
       return;
     }
+    final nextPath = tab.history[tab.historyIndex - 1];
+    _clearFilterForPathChange(tab, nextPath);
     tab.back();
     tab.title = folderName(tab.currentPath);
     notifyListeners();
@@ -307,6 +321,8 @@ class ExplorerState extends ChangeNotifier {
     if (tab.kind != ExplorerTabKind.folder || !tab.canGoForward) {
       return;
     }
+    final nextPath = tab.history[tab.historyIndex + 1];
+    _clearFilterForPathChange(tab, nextPath);
     tab.forward();
     tab.title = folderName(tab.currentPath);
     notifyListeners();

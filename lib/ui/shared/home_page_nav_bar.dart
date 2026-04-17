@@ -131,6 +131,17 @@ extension _HomePageNavBar on _SharedHomePageState {
                     fontWeight: FontWeight.w300,
                     color: colors.subtleText,
                   ),
+                  suffixIcon: state.isFolderTab && _filterController.text.isNotEmpty
+                      ? IconButton(
+                          tooltip: widget.text.isZh ? '清除筛选' : 'Clear filter',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () {
+                            _filterController.clear();
+                            state.setFilter('');
+                          },
+                          icon: const Icon(CupertinoIcons.clear_circled_solid, size: 14),
+                        )
+                      : null,
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 8,
                     vertical: 9,
