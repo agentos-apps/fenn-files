@@ -121,7 +121,6 @@ extension _HomePageFolderViews on _SharedHomePageState {
 
   Widget _buildListView(BlueBizColors colors, List<FsEntry> entries) {
     final sortedEntries = _sortedEntriesForList(entries);
-    final useFastListIcons = sortedEntries.length >= 200;
     return LayoutBuilder(
       builder: (context, constraints) {
         final tableWidth = constraints.maxWidth - 24;
@@ -345,7 +344,6 @@ extension _HomePageFolderViews on _SharedHomePageState {
                               dragHover: dragHover,
                               showBottomBorder:
                                   index < sortedEntries.length - 1,
-                              preferFastIcon: useFastListIcons,
                             ),
                           ),
                         );
