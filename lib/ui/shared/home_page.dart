@@ -170,6 +170,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
   VideoPlayerController? _previewMediaController;
   Future<void>? _previewMediaInitializeFuture;
   String? _previewMediaPath;
+  Timer? _folderScrollSettledTimer;
   late List<String> _favorites;
   late bool _isFolderSectionCollapsed;
   late bool _isFavoriteSectionCollapsed;
@@ -189,6 +190,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
   bool _gridSelectionWithModifier = false;
   int _activeTerminalTabIndex = 0;
   bool _isTerminalPanelOpen = false;
+  bool _isFolderViewScrolling = false;
 
   Color _rowBackgroundColor(BlueBizColors colors, String path) {
     if (_selectedEntryPaths.contains(path)) {
@@ -485,6 +487,8 @@ class _SharedHomePageState extends State<SharedHomePage> {
         ? widget.initialDefaultFolderPath
         : widget.state.userHomePath;
     widget.state.addListener(_syncControllersWithState);
+    _listScrollController.addListener(_handleFolderScrollActivity);
+    _gridScrollController.addListener(_handleFolderScrollActivity);
     widget.onTerminalPtyInputHandlerChanged(_handlePtyInput);
     _renameFocusNode.addListener(() {
       if (_renameFocusNode.hasFocus) {
@@ -523,10 +527,13 @@ class _SharedHomePageState extends State<SharedHomePage> {
     _openWithSuppressItemExitTimer?.cancel();
     _typeAheadClearTimer?.cancel();
     _pendingInlineRenameTimer?.cancel();
+    _folderScrollSettledTimer?.cancel();
     _openWithSubmenuEntry?.remove();
     _openWithSubmenuEntry = null;
     _disposePreviewMediaController();
     _disposeTerminalSessions();
+    _listScrollController.removeListener(_handleFolderScrollActivity);
+    _gridScrollController.removeListener(_handleFolderScrollActivity);
     _listScrollController.dispose();
     _gridScrollController.dispose();
     _renameFocusNode.dispose();
@@ -536,6 +543,23 @@ class _SharedHomePageState extends State<SharedHomePage> {
     _renameController.dispose();
     _agentSidebarController.dispose();
     super.dispose();
+  }
+
+  void _handleFolderScrollActivity() {
+    _folderScrollSettledTimer?.cancel();
+    if (!_isFolderViewScrolling && mounted) {
+      setState(() {
+        _isFolderViewScrolling = true;
+      });
+    }
+    _folderScrollSettledTimer = Timer(const Duration(milliseconds: 140), () {
+      if (!mounted || !_isFolderViewScrolling) {
+        return;
+      }
+      setState(() {
+        _isFolderViewScrolling = false;
+      });
+    });
   }
 
   void _syncControllersWithState() {

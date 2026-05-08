@@ -25,6 +25,8 @@ class NativeFileIcon extends StatefulWidget {
 }
 
 class _NativeFileIconState extends State<NativeFileIcon> {
+  static final Set<String> _resolvedImageThumbnailKeys = <String>{};
+
   static const Set<String> _imageExtensions = <String>{
     'png',
     'jpg',
@@ -73,25 +75,19 @@ class _NativeFileIconState extends State<NativeFileIcon> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.preferFastRendering) {
-      return _buildFallbackIcon();
-    }
     if (_shouldShowImageThumbnail) {
-      final cacheSize = (widget.size * MediaQuery.devicePixelRatioOf(context))
-          .clamp(widget.size, 256)
-          .round();
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(widget.size * 0.16),
-        child: Image.file(
-          File(widget.entry.path),
-          width: widget.size,
-          height: widget.size,
-          fit: BoxFit.cover,
-          filterQuality: FilterQuality.low,
-          cacheWidth: cacheSize,
-          errorBuilder: (context, error, stackTrace) => _buildFallbackIcon(),
-        ),
+      return _buildImageThumbnail(context);
+    }
+
+    if (widget.preferFastRendering) {
+      final bytes = FileIconService.cachedIconBytesForPath(
+        widget.entry.path,
+        size: widget.size,
       );
+      if (bytes != null && bytes.isNotEmpty) {
+        return _buildMemoryIcon(bytes);
+      }
+      return _buildFallbackIcon();
     }
 
     return FutureBuilder<Uint8List?>(
@@ -99,17 +95,52 @@ class _NativeFileIconState extends State<NativeFileIcon> {
       builder: (context, snapshot) {
         final bytes = snapshot.data;
         if (bytes != null && bytes.isNotEmpty) {
-          return Image.memory(
-            bytes,
-            width: widget.size,
-            height: widget.size,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.low,
-          );
+          return _buildMemoryIcon(bytes);
         }
 
         return _buildFallbackIcon();
       },
+    );
+  }
+
+  Widget _buildImageThumbnail(BuildContext context) {
+    final cacheSize = (widget.size * MediaQuery.devicePixelRatioOf(context))
+        .clamp(widget.size, 256)
+        .round();
+    final thumbnailKey = '$cacheSize::${widget.entry.path}';
+
+    if (widget.preferFastRendering &&
+        !_resolvedImageThumbnailKeys.contains(thumbnailKey)) {
+      return _buildFallbackIcon();
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(widget.size * 0.16),
+      child: Image.file(
+        File(widget.entry.path),
+        width: widget.size,
+        height: widget.size,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.low,
+        cacheWidth: cacheSize,
+        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+          if (frame != null || wasSynchronouslyLoaded) {
+            _resolvedImageThumbnailKeys.add(thumbnailKey);
+          }
+          return child;
+        },
+        errorBuilder: (context, error, stackTrace) => _buildFallbackIcon(),
+      ),
+    );
+  }
+
+  Widget _buildMemoryIcon(Uint8List bytes) {
+    return Image.memory(
+      bytes,
+      width: widget.size,
+      height: widget.size,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.low,
     );
   }
 

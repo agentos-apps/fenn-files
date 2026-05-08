@@ -121,6 +121,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
 
   Widget _buildListView(BlueBizColors colors, List<FsEntry> entries) {
     final sortedEntries = _sortedEntriesForList(entries);
+    final preferFastIcon = _isFolderViewScrolling;
     return LayoutBuilder(
       builder: (context, constraints) {
         final tableWidth = constraints.maxWidth - 24;
@@ -288,6 +289,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
                         entry: entry,
                         colWidths: colWidths,
                         colors: colors,
+                        preferFastIcon: preferFastIcon,
                       ),
                     ),
                     child: DragTarget<_DragPayload>(
@@ -342,6 +344,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
                               colWidths: colWidths,
                               colors: colors,
                               dragHover: dragHover,
+                              preferFastIcon: preferFastIcon,
                               showBottomBorder:
                                   index < sortedEntries.length - 1,
                             ),
@@ -461,6 +464,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
   }
 
   Widget _buildGridView(BlueBizColors colors, List<FsEntry> entries) {
+    final preferFastIcon = _isFolderViewScrolling;
     return LayoutBuilder(
       builder: (context, constraints) {
         _gridViewportWidth = constraints.maxWidth;
@@ -598,6 +602,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
                                 NativeFileIcon(
                                   entry: entry,
                                   size: _gridEntryIconSize,
+                                  preferFastRendering: preferFastIcon,
                                   fallbackColor: entry.isDirectory
                                       ? colors.accent
                                       : colors.subtleText,
