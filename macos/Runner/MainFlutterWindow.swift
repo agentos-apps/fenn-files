@@ -522,7 +522,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   }
 
   func windowShouldClose(_ sender: NSWindow) -> Bool {
-    sender.miniaturize(nil)
+    sender.orderOut(nil)
     return false
   }
 }
