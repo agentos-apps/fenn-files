@@ -19,6 +19,7 @@ import '../../l10n/app_text.dart';
 import '../../models/enums.dart';
 import '../../models/fs_entry.dart';
 import '../../services/file_open_service.dart';
+import '../../services/opentool_cli_locator.dart';
 import '../../services/file_metadata_service.dart';
 import '../../services/file_icon_service.dart';
 import '../../services/ico_preview_service.dart';
