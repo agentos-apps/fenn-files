@@ -32,6 +32,22 @@ class AppText {
   String get createdTime => isZh ? '创建时间' : 'Create Time';
   String get updatedTime => isZh ? '更新时间' : 'Update Time';
   String get size => isZh ? '大小' : 'Size';
+  String get absolutePath => isZh ? '绝对路径' : 'Absolute Path';
+  String get kind => isZh ? '种类' : 'Kind';
+  String get clipboard => isZh ? '剪贴板' : 'Clipboard';
+  String get items => isZh ? '项目' : 'Items';
+  String get folderOrFile => isZh ? '文件夹/文件' : 'Folder/File';
+  String fileKindWithExtension(String extension) => isZh
+      ? '${extension.toUpperCase()} 文件'
+      : '${extension.toUpperCase()} File';
+  String clipboardActionLabel(ClipboardAction action) {
+    switch (action) {
+      case ClipboardAction.copy:
+        return copy;
+      case ClipboardAction.cut:
+        return cut;
+    }
+  }
   String get open => isZh ? '打开' : 'Open';
   String get openWith => isZh ? '打开方式' : 'Open with';
   String get openInTerminal => isZh ? '在终端中打开' : 'Open in Terminal';

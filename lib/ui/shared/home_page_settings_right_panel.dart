@@ -979,7 +979,7 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
                 children: [
                   Expanded(
                     child: _folderCountCell(
-                      label: 'Items',
+                      label: widget.text.items,
                       value: '${info.totalCount}',
                       colors: colors,
                     ),
@@ -1004,7 +1004,7 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
             if (info.sampleNames.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(
-                'Folder/File',
+                widget.text.folderOrFile,
                 style: TextStyle(fontSize: 12, color: colors.subtleText),
               ),
               const SizedBox(height: 6),
@@ -1065,7 +1065,7 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
                 children: [
                   Expanded(
                     child: _folderCountCell(
-                      label: 'Items',
+                      label: widget.text.items,
                       value: '${info.totalCount}',
                       colors: colors,
                     ),
@@ -1653,7 +1653,7 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
           return FutureBuilder<String>(
             future: kindFuture,
             builder: (context, snapshot) {
-              final kind = snapshot.data ?? 'File';
+              final kind = snapshot.data ?? widget.text.file;
               return ListView(
                 padding: const EdgeInsets.all(12),
                 children: [
@@ -1662,8 +1662,8 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
                     state.folderName(target),
                     colors,
                   ),
-                  _propertyRow('Absolute Path', target, colors),
-                  _propertyRow('Kind', kind, colors),
+                  _propertyRow(widget.text.absolutePath, target, colors),
+                  _propertyRow(widget.text.kind, kind, colors),
                   if (stat != null) ...[
                     _propertyRow(
                       widget.text.createdTime,
@@ -1682,8 +1682,8 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
                     ),
                     if (selectedPaths.isEmpty)
                       _propertyRow(
-                        'Clipboard',
-                        state.pendingClipboard?.action.name ?? '-',
+                        widget.text.clipboard,
+                        _clipboardActionLabel(state),
                         colors,
                       ),
                   ],
@@ -1713,8 +1713,8 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
                   state.folderName(target),
                   colors,
                 ),
-                _propertyRow('Absolute Path', target, colors),
-                _propertyRow('Kind', 'Folder', colors),
+                _propertyRow(widget.text.absolutePath, target, colors),
+                _propertyRow(widget.text.kind, widget.text.folder, colors),
                 if (stat != null) ...[
                   _propertyRow(
                     widget.text.createdTime,
@@ -1729,8 +1729,8 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
                   _propertyRow(widget.text.size, sizeValue, colors),
                   if (selectedPaths.isEmpty)
                     _propertyRow(
-                      'Clipboard',
-                      state.pendingClipboard?.action.name ?? '-',
+                      widget.text.clipboard,
+                      _clipboardActionLabel(state),
                       colors,
                     ),
                 ],
@@ -1767,7 +1767,7 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
     required bool isDirectory,
   }) async {
     if (isDirectory) {
-      return 'Folder';
+      return widget.text.folder;
     }
 
     if (Platform.isMacOS) {
@@ -1791,9 +1791,9 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
 
     final ext = _extensionOf(path);
     if (ext.isEmpty) {
-      return 'File';
+      return widget.text.file;
     }
-    return '${ext.toUpperCase()} File';
+    return widget.text.fileKindWithExtension(ext);
   }
 
   Widget _buildMultiSelectionPropertyPanel({
@@ -1830,12 +1830,12 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
         return ListView(
           padding: const EdgeInsets.all(12),
           children: [
-            _propertyRow('Items', itemValue, colors),
+            _propertyRow(widget.text.items, itemValue, colors),
             _propertyRow(widget.text.folder, '$folderCount', colors),
             _propertyRow(widget.text.file, '$fileCount', colors),
             const SizedBox(height: 8),
             Text(
-              'Folder/File',
+              widget.text.folderOrFile,
               style: TextStyle(fontSize: 12, color: colors.subtleText),
             ),
             const SizedBox(height: 6),
@@ -1904,6 +1904,14 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
     } catch (_) {
       return total;
     }
+  }
+
+  String _clipboardActionLabel(ExplorerState state) {
+    final action = state.pendingClipboard?.action;
+    if (action == null) {
+      return '-';
+    }
+    return widget.text.clipboardActionLabel(action);
   }
 
   Widget _propertyRow(String key, String value, BlueBizColors colors) {

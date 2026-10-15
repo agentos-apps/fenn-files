@@ -1499,26 +1499,37 @@ extension _HomePageActions on _SharedHomePageState {
     final folderName = await showDialog<String>(
       context: context,
       builder: (context) {
-        return AlertDialog(
-          title: Text(widget.text.newFolder),
-          content: TextField(
-            controller: input,
-            autofocus: true,
-            decoration: InputDecoration(hintText: widget.text.createFolderHint),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(widget.text.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(input.text.trim()),
-              child: Text(widget.text.confirm),
-            ),
-          ],
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final canConfirm = input.text.trim().isNotEmpty;
+            return AlertDialog(
+              title: Text(widget.text.newFolder),
+              content: TextField(
+                controller: input,
+                autofocus: true,
+                decoration: InputDecoration(
+                  hintText: widget.text.createFolderHint,
+                ),
+                onChanged: (_) => setDialogState(() {}),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(widget.text.cancel),
+                ),
+                FilledButton(
+                  onPressed: canConfirm
+                      ? () => Navigator.of(context).pop(input.text.trim())
+                      : null,
+                  child: Text(widget.text.confirm),
+                ),
+              ],
+            );
+          },
         );
       },
     );
+    input.dispose();
 
     if (folderName == null || folderName.isEmpty) {
       return;
