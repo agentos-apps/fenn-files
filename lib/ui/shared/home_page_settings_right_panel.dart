@@ -179,9 +179,7 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
     };
 
     return Container(
-      decoration: BoxDecoration(
-        color: colors.sidebar,
-      ),
+      decoration: BoxDecoration(color: colors.sidebar),
       child: Column(
         children: [
           Padding(
@@ -204,21 +202,40 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
             ),
           ),
           Expanded(
-            child: switch (state.activeRightTab) {
-              SidePanelTab.preview => _buildPreviewPanel(colors),
-              SidePanelTab.aiChat => AgentChatPanel(
-                text: widget.text,
-                config: widget.agentConfig,
-                runtime: widget.agentRuntime,
-                initialLlmSelection: widget.initialAgentLlmSelection,
-                controller: _agentSidebarController,
-                onConfigSaved: widget.onAgentConfigSaved,
-                onLogout: widget.onAgentLogout,
-                onLlmModelSelectionChanged:
-                    widget.onAgentLlmSelectionChanged,
-              ),
-              SidePanelTab.property => _buildPropertyPanel(colors, entries),
-            },
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Offstage(
+                    offstage: state.activeRightTab != SidePanelTab.aiChat,
+                    child: ExcludeFocus(
+                      excluding: state.activeRightTab != SidePanelTab.aiChat,
+                      child: AgentChatPanel(
+                        text: widget.text,
+                        config: widget.agentConfig,
+                        runtime: widget.agentRuntime,
+                        initialLlmSelection: widget.initialAgentLlmSelection,
+                        controller: _agentSidebarController,
+                        onConfigSaved: widget.onAgentConfigSaved,
+                        onLogout: widget.onAgentLogout,
+                        onLlmModelSelectionChanged:
+                            widget.onAgentLlmSelectionChanged,
+                      ),
+                    ),
+                  ),
+                ),
+                if (state.activeRightTab != SidePanelTab.aiChat)
+                  Positioned.fill(
+                    child: switch (state.activeRightTab) {
+                      SidePanelTab.preview => _buildPreviewPanel(colors),
+                      SidePanelTab.property => _buildPropertyPanel(
+                        colors,
+                        entries,
+                      ),
+                      SidePanelTab.aiChat => const SizedBox.shrink(),
+                    },
+                  ),
+              ],
+            ),
           ),
         ],
       ),
@@ -367,7 +384,11 @@ extension _HomePageSettingsAndPanel on _SharedHomePageState {
       _PreviewKind.image => _buildImagePreview(path: path, colors: colors),
       _PreviewKind.ico => _buildIcoPreview(path: path, colors: colors),
       _PreviewKind.text => _buildTextPreview(path: path, colors: colors),
-      _PreviewKind.pdf => _buildPdfPreview(path: path, entry: entry, colors: colors),
+      _PreviewKind.pdf => _buildPdfPreview(
+        path: path,
+        entry: entry,
+        colors: colors,
+      ),
       _PreviewKind.archive => _buildZipPreview(path: path, colors: colors),
       _PreviewKind.quickLook => _buildQuickLookPreview(
         path: path,
