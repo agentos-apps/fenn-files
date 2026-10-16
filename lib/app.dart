@@ -29,6 +29,7 @@ class FennFilesApp extends StatefulWidget {
 class _FennFilesAppState extends State<FennFilesApp> {
   static const Set<String> _agentApprovalFunctionNames = <String>{
     'mkdir',
+    'create_file',
     'open_file',
     'open_with',
     'open_in_terminal',
@@ -269,6 +270,7 @@ class _FennFilesAppState extends State<FennFilesApp> {
           'Use find or glob to recursively discover candidate files under the current folder.\n'
           'For ls/find/glob results, prefer relative_path when presenting paths to the user, and only request absolute_path=true when absolute paths are necessary.\n'
           'Use mkdir to create folders.\n'
+          'Use create_file to create files. Do not use the terminal or pty_input to create files.\n'
           'Use open_file to open a file or folder with the system default app when the user asks to open it.\n'
           'Use list_open_with_apps to discover available apps and the default app before calling open_with.\n'
           'Use open_with to open a file or folder with a specific app path.\n'
@@ -278,7 +280,7 @@ class _FennFilesAppState extends State<FennFilesApp> {
           'Use cp/cp_many to copy files or folders, mv/mv_many to move or rename them, and rm/rm_many to move them to trash.\n'
           'When calling ls with sort_by=size or sort_by=time, prefer all=true so returned entries include bytes/time metadata.\n'
           'Treat rm as non-permanent trashing, not irreversible deletion.\n'
-          'All write operations require user approval before execution.\n'
+          'Write tools show an approval button in the app. Call them directly. Do not ask for permission in the chat message first.\n'
           'Available indexed search function: search_files_indexed.\n'
           'When searching files, call search_files_indexed with folder_path and relevant filters.\n'
           'Prefer precise filters (name_contains, ext, is_directory, size, mtime) and paginate with limit/offset.\n'
@@ -313,6 +315,7 @@ class _FennFilesAppState extends State<FennFilesApp> {
       _appChannel.setMethodCallHandler(null);
     }
     _explorerState.removeListener(_syncAgentToolCwd);
+    _explorerState.dispose();
     unawaited(FennDatabaseManager.instance.dispose());
     unawaited(_agentRuntime.dispose());
     unawaited(_fennFilesTool.dispose());

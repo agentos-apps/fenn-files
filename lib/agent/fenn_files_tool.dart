@@ -43,6 +43,7 @@ class FennFilesTool implements Tool {
   static const String _lsName = 'ls';
   static const String _treeName = 'tree';
   static const String _mkdirName = 'mkdir';
+  static const String _createFileName = 'create_file';
   static const String _readFileName = 'read_file';
   static const String _runSafeCommandName = 'run_safe_command';
   static const String _ptyInputName = 'pty_input';
@@ -131,6 +132,9 @@ class FennFilesTool implements Tool {
     }
     if (name == _mkdirName) {
       return _mkdir(arguments);
+    }
+    if (name == _createFileName) {
+      return _createFile(arguments);
     }
     if (name == _readFileName) {
       return _readFile(arguments);
@@ -373,6 +377,31 @@ class FennFilesTool implements Tool {
           ],
           return_: Return(
             name: 'MkdirResult',
+            schema: Schema(type: SchemaType.OBJECT),
+          ),
+        ),
+        FunctionModel(
+          name: _createFileName,
+          description:
+              'Create an empty file. Use this instead of the terminal when the user asks to create a file.',
+          parameters: <Parameter>[
+            Parameter(
+              name: 'path',
+              description:
+                  'File path to create, absolute or relative to current directory.',
+              schema: Schema(type: SchemaType.STRING),
+              required: true,
+            ),
+            Parameter(
+              name: 'recursive',
+              description: 'Whether to create missing parent directories.',
+              schema: Schema(type: SchemaType.BOOLEAN),
+              required: false,
+            ),
+            _purposeParameter(),
+          ],
+          return_: Return(
+            name: 'CreateFileResult',
             schema: Schema(type: SchemaType.OBJECT),
           ),
         ),
@@ -1066,6 +1095,42 @@ class FennFilesTool implements Tool {
       return <String, dynamic>{
         'error': <String, dynamic>{
           'code': 'mkdir_failed',
+          'message': e.toString(),
+        },
+      };
+    }
+  }
+
+  Future<Map<String, dynamic>> _createFile(
+    Map<String, dynamic>? arguments,
+  ) async {
+    final path = _asString(arguments?['path'])?.trim();
+    if (path == null || path.isEmpty) {
+      return _invalidArgument('path is required.');
+    }
+
+    final recursive = _asBool(arguments?['recursive']) ?? true;
+    final resolvedPath = _resolvePath(path);
+    final type = FileSystemEntity.typeSync(resolvedPath, followLinks: false);
+    if (type != FileSystemEntityType.notFound) {
+      return _invalidArgument('Path already exists: $resolvedPath');
+    }
+
+    try {
+      final file = File(resolvedPath);
+      if (recursive) {
+        await file.parent.create(recursive: true);
+      }
+      await file.create(recursive: false);
+      await _notifyFilesChanged();
+      return <String, dynamic>{
+        'path': file.absolute.path,
+        'created': true,
+      };
+    } catch (e) {
+      return <String, dynamic>{
+        'error': <String, dynamic>{
+          'code': 'create_file_failed',
           'message': e.toString(),
         },
       };

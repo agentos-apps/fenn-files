@@ -339,6 +339,26 @@ void main() {
     expect(result['trashed_path'], isNotEmpty);
   });
 
+  test('create_file creates an empty file and parent directories', () async {
+    final result = await tool.call('create_file', <String, dynamic>{
+      'path': 'projects/notes/todo.txt',
+    });
+
+    final file = File('${tempDir.path}/projects/notes/todo.txt');
+    expect(result['created'], true);
+    expect(file.existsSync(), isTrue);
+    expect(file.readAsStringSync(), isEmpty);
+  });
+
+  test('create_file rejects an existing path', () async {
+    final result = await tool.call('create_file', <String, dynamic>{
+      'path': 'alpha.txt',
+    });
+
+    expect(result['error'], isNotNull);
+    expect(File('${tempDir.path}/alpha.txt').readAsStringSync(), 'alpha');
+  });
+
   test('mkdir creates nested directories', () async {
     final result = await tool.call('mkdir', <String, dynamic>{
       'path': 'projects/demo',

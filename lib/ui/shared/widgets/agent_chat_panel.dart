@@ -45,6 +45,7 @@ class AgentChatPanel extends StatelessWidget {
       onLlmModelSelectionChanged: onLlmModelSelectionChanged,
       approvalFunctionNames: const <String>{
         'mkdir',
+        'create_file',
         'open_file',
         'open_with',
         'open_in_terminal',

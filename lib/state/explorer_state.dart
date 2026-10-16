@@ -57,6 +57,15 @@ class ExplorerState extends ChangeNotifier {
 
   int _activeTabIndex = 0;
   final Map<String, int> _loadGenerationByTabId = <String, int>{};
+  StreamSubscription<FileSystemEvent>? _directoryWatchSubscription;
+  Timer? _directoryWatchReloadTimer;
+  String? _watchedTabId;
+  String? _watchedPath;
+  int _directoryWatchGeneration = 0;
+  bool _directoryWatchPaused = false;
+  bool _directoryWatchReloadPending = false;
+  static const Duration _directoryWatchDebounce = Duration(milliseconds: 300);
+  static const String _fennMetadataDirName = '.fenn';
   bool isRightPanelOpen = false;
   SidePanelTab activeRightTab = SidePanelTab.preview;
   String? propertyTargetPath;
@@ -99,12 +108,18 @@ class ExplorerState extends ChangeNotifier {
     await loadEntries(tab.id, tab.currentPath);
   }
 
-  Future<void> loadEntries(String tabId, String path) async {
+  Future<void> loadEntries(
+    String tabId,
+    String path, {
+    bool quiet = false,
+  }) async {
     final generation = (_loadGenerationByTabId[tabId] ?? 0) + 1;
     _loadGenerationByTabId[tabId] = generation;
-    _loadingByTabId[tabId] = true;
-    _errorsByTabId[tabId] = null;
-    notifyListeners();
+    if (!quiet) {
+      _loadingByTabId[tabId] = true;
+      _errorsByTabId[tabId] = null;
+      notifyListeners();
+    }
 
     try {
       await _restoreFolderViewState(tabId: tabId, path: path);
@@ -148,6 +163,10 @@ class ExplorerState extends ChangeNotifier {
       if (!_isCurrentLoad(tabId, generation)) {
         return;
       }
+      if (quiet && _sameListing(_entriesByTabId[tabId], entries)) {
+        _syncDirectoryWatch();
+        return;
+      }
 
       _entriesByTabId[tabId] = entries;
       _errorsByTabId[tabId] = null;
@@ -162,6 +181,7 @@ class ExplorerState extends ChangeNotifier {
           entries: entries,
         ),
       );
+      _syncDirectoryWatch();
     } catch (_) {
       if (!_isCurrentLoad(tabId, generation)) {
         return;
@@ -170,7 +190,154 @@ class ExplorerState extends ChangeNotifier {
       _errorsByTabId[tabId] = 'error';
       _loadingByTabId[tabId] = false;
       notifyListeners();
+      _syncDirectoryWatch();
     }
+  }
+
+  bool _sameListing(List<FsEntry>? current, List<FsEntry> next) {
+    if (current == null || current.length != next.length) {
+      return false;
+    }
+    for (var index = 0; index < current.length; index += 1) {
+      final left = current[index];
+      final right = next[index];
+      if (left.path != right.path ||
+          left.name != right.name ||
+          left.isDirectory != right.isDirectory ||
+          left.size != right.size ||
+          left.updatedAt != right.updatedAt) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void setDirectoryWatchPaused(bool paused) {
+    if (_directoryWatchPaused == paused) {
+      return;
+    }
+    _directoryWatchPaused = paused;
+    if (!paused && _directoryWatchReloadPending) {
+      _directoryWatchReloadPending = false;
+      _scheduleDirectoryWatchReload();
+    }
+  }
+
+  void _syncDirectoryWatch() {
+    final tab = activeTab;
+    if (tab.kind != ExplorerTabKind.folder || tab.currentPath.isEmpty) {
+      _stopDirectoryWatch();
+      return;
+    }
+    if (_watchedTabId == tab.id &&
+        _watchedPath == tab.currentPath &&
+        _directoryWatchSubscription != null) {
+      return;
+    }
+    _startDirectoryWatch(tab.id, tab.currentPath);
+  }
+
+  void _startDirectoryWatch(String tabId, String path) {
+    _stopDirectoryWatch();
+    _watchedTabId = tabId;
+    _watchedPath = path;
+    final generation = _directoryWatchGeneration;
+    try {
+      final subscription = Directory(path).watch(recursive: false).listen(
+        (event) {
+          if (generation != _directoryWatchGeneration) {
+            return;
+          }
+          if (_shouldIgnoreWatchEvent(path, event)) {
+            return;
+          }
+          _scheduleDirectoryWatchReload();
+        },
+        onError: (Object _, StackTrace _) {
+          if (generation != _directoryWatchGeneration) {
+            return;
+          }
+          _stopDirectoryWatch();
+        },
+      );
+      if (generation != _directoryWatchGeneration) {
+        unawaited(subscription.cancel());
+        return;
+      }
+      _directoryWatchSubscription = subscription;
+    } catch (_) {
+      if (generation == _directoryWatchGeneration) {
+        _watchedTabId = null;
+        _watchedPath = null;
+      }
+    }
+  }
+
+  void _stopDirectoryWatch() {
+    _directoryWatchReloadTimer?.cancel();
+    _directoryWatchReloadTimer = null;
+    _directoryWatchReloadPending = false;
+    _directoryWatchGeneration += 1;
+    final subscription = _directoryWatchSubscription;
+    _directoryWatchSubscription = null;
+    _watchedTabId = null;
+    _watchedPath = null;
+    if (subscription != null) {
+      unawaited(subscription.cancel());
+    }
+  }
+
+  void _scheduleDirectoryWatchReload() {
+    if (_directoryWatchPaused) {
+      _directoryWatchReloadPending = true;
+      return;
+    }
+    _directoryWatchReloadTimer?.cancel();
+    _directoryWatchReloadTimer = Timer(_directoryWatchDebounce, () {
+      _directoryWatchReloadTimer = null;
+      final tabId = _watchedTabId;
+      final path = _watchedPath;
+      if (tabId == null || path == null) {
+        return;
+      }
+      if (!isFolderTab ||
+          activeTab.id != tabId ||
+          activeTab.currentPath != path) {
+        return;
+      }
+      unawaited(loadEntries(tabId, path, quiet: true));
+    });
+  }
+
+  bool _shouldIgnoreWatchEvent(String folderPath, FileSystemEvent event) {
+    if (!_isFennMetadataPath(folderPath, event.path)) {
+      return false;
+    }
+    if (event is! FileSystemMoveEvent) {
+      return true;
+    }
+    final destination = event.destination;
+    if (destination == null) {
+      return true;
+    }
+    return _isFennMetadataPath(folderPath, destination);
+  }
+
+  bool _isFennMetadataPath(String folderPath, String eventPath) {
+    final folder = _normalizeWatchPath(folderPath);
+    final event = _normalizeWatchPath(eventPath);
+    final metadata = '$folder${Platform.pathSeparator}$_fennMetadataDirName';
+    return event == metadata ||
+        event.startsWith('$metadata${Platform.pathSeparator}');
+  }
+
+  String _normalizeWatchPath(String path) {
+    final separator = Platform.pathSeparator;
+    var normalized = path.replaceAll('\\', separator).replaceAll('/', separator);
+    if (normalized.length > 1 && normalized.endsWith(separator)) {
+      normalized = normalized.substring(0, normalized.length - 1);
+    }
+    return normalized;
   }
 
   bool _isCurrentLoad(String tabId, int generation) {
@@ -241,6 +408,7 @@ class ExplorerState extends ChangeNotifier {
       return;
     }
     _activeTabIndex = index;
+    _syncDirectoryWatch();
     notifyListeners();
   }
 
@@ -364,6 +532,7 @@ class ExplorerState extends ChangeNotifier {
     }
     _tabs.add(ExplorerTab.settings(title: title));
     _activeTabIndex = _tabs.length - 1;
+    _syncDirectoryWatch();
     notifyListeners();
   }
 
@@ -1330,9 +1499,16 @@ Add-Type -AssemblyName Microsoft.VisualBasic
     } else if (_activeTabIndex == index) {
       _activeTabIndex = index.clamp(0, _tabs.length - 1).toInt();
     }
+    _syncDirectoryWatch();
     if (notify) {
       notifyListeners();
     }
+  }
+
+  @override
+  void dispose() {
+    _stopDirectoryWatch();
+    super.dispose();
   }
 
   Future<void> _restoreFolderViewState({

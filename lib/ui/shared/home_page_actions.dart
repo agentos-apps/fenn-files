@@ -1654,6 +1654,7 @@ extension _HomePageActions on _SharedHomePageState {
       }
     }
 
+    widget.state.setDirectoryWatchPaused(true);
     _update(() {
       _renamingEntryPath = entry.path;
       _inlineRenameHasFocused = false;
@@ -1674,6 +1675,7 @@ extension _HomePageActions on _SharedHomePageState {
   Future<void> _commitInlineRename({bool cancel = false}) async {
     final targetPath = _renamingEntryPath;
     if (targetPath == null) {
+      widget.state.setDirectoryWatchPaused(false);
       return;
     }
     final entry = _findEntryByPath(targetPath);
@@ -1687,17 +1689,20 @@ extension _HomePageActions on _SharedHomePageState {
     });
 
     if (cancel || entry == null || nextName.isEmpty || nextName == oldName) {
+      widget.state.setDirectoryWatchPaused(false);
       return;
     }
 
     try {
       await widget.state.renameEntry(entry, nextName);
     } catch (_) {
+      widget.state.setDirectoryWatchPaused(false);
       if (mounted) {
         _showSnack(widget.text.operationDone);
       }
       return;
     }
+    widget.state.setDirectoryWatchPaused(false);
 
     final newPath =
         '${File(entry.path).parent.path}${Platform.pathSeparator}$nextName';

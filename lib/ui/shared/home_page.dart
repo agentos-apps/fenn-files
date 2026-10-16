@@ -591,6 +591,23 @@ class _SharedHomePageState extends State<SharedHomePage> {
         _sortedEntriesSortAscending = null;
         _disposePreviewMediaController();
       }
+      if (!widget.state.isActiveLoading) {
+        final livePaths = widget.state.activeEntries
+            .map((entry) => entry.path)
+            .toSet();
+        _selectedEntryPaths.removeWhere((path) => !livePaths.contains(path));
+        if (_selectionAnchorPath != null &&
+            !livePaths.contains(_selectionAnchorPath)) {
+          _selectionAnchorPath = _selectedEntryPaths.isEmpty
+              ? null
+              : _selectedEntryPaths.first;
+        }
+        if (_previewTargetPath != null &&
+            !livePaths.contains(_previewTargetPath) &&
+            _previewTargetPath != tab.currentPath) {
+          _previewTargetPath = null;
+        }
+      }
       if (_addressController.text != tab.currentPath) {
         _addressController.text = tab.currentPath;
       }
