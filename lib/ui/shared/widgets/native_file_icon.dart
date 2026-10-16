@@ -38,7 +38,8 @@ class _NativeFileIconState extends State<NativeFileIcon> {
     'heif',
   };
 
-  late Future<Uint8List?> _iconFuture;
+  Uint8List? _bytes;
+  int _requestId = 0;
 
   bool get _shouldShowImageThumbnail {
     if (widget.entry.isDirectory) {
@@ -55,22 +56,58 @@ class _NativeFileIconState extends State<NativeFileIcon> {
   @override
   void initState() {
     super.initState();
-    _iconFuture = FileIconService.iconBytesForPath(
+    _bytes = FileIconService.cachedIconBytesForPath(
       widget.entry.path,
       size: widget.size,
     );
+    _loadIcon();
   }
 
   @override
   void didUpdateWidget(covariant NativeFileIcon oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.entry.path != widget.entry.path ||
-        oldWidget.size != widget.size) {
-      _iconFuture = FileIconService.iconBytesForPath(
+    final pathChanged =
+        oldWidget.entry.path != widget.entry.path ||
+        oldWidget.size != widget.size;
+    final scrollEnded =
+        oldWidget.preferFastRendering && !widget.preferFastRendering;
+    if (!pathChanged && !scrollEnded) {
+      return;
+    }
+    if (pathChanged) {
+      _requestId += 1;
+      _bytes = FileIconService.cachedIconBytesForPath(
         widget.entry.path,
         size: widget.size,
       );
     }
+    _loadIcon();
+  }
+
+  void _loadIcon() {
+    if (_shouldShowImageThumbnail) {
+      return;
+    }
+    if (_bytes != null && _bytes!.isNotEmpty) {
+      return;
+    }
+    if (widget.preferFastRendering) {
+      return;
+    }
+    final requestId = ++_requestId;
+    final path = widget.entry.path;
+    final size = widget.size;
+    FileIconService.iconBytesForPath(path, size: size).then((bytes) {
+      if (!mounted || requestId != _requestId) {
+        return;
+      }
+      if (bytes == null || bytes.isEmpty) {
+        return;
+      }
+      setState(() {
+        _bytes = bytes;
+      });
+    });
   }
 
   @override
@@ -79,28 +116,11 @@ class _NativeFileIconState extends State<NativeFileIcon> {
       return _buildImageThumbnail(context);
     }
 
-    if (widget.preferFastRendering) {
-      final bytes = FileIconService.cachedIconBytesForPath(
-        widget.entry.path,
-        size: widget.size,
-      );
-      if (bytes != null && bytes.isNotEmpty) {
-        return _buildMemoryIcon(bytes);
-      }
-      return _buildFallbackIcon();
+    final bytes = _bytes;
+    if (bytes != null && bytes.isNotEmpty) {
+      return _buildMemoryIcon(bytes);
     }
-
-    return FutureBuilder<Uint8List?>(
-      future: _iconFuture,
-      builder: (context, snapshot) {
-        final bytes = snapshot.data;
-        if (bytes != null && bytes.isNotEmpty) {
-          return _buildMemoryIcon(bytes);
-        }
-
-        return _buildFallbackIcon();
-      },
-    );
+    return _buildFallbackIcon();
   }
 
   Widget _buildImageThumbnail(BuildContext context) {
@@ -123,6 +143,7 @@ class _NativeFileIconState extends State<NativeFileIcon> {
         fit: BoxFit.cover,
         filterQuality: FilterQuality.low,
         cacheWidth: cacheSize,
+        gaplessPlayback: true,
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
           if (frame != null || wasSynchronouslyLoaded) {
             _resolvedImageThumbnailKeys.add(thumbnailKey);
@@ -141,6 +162,7 @@ class _NativeFileIconState extends State<NativeFileIcon> {
       height: widget.size,
       fit: BoxFit.contain,
       filterQuality: FilterQuality.low,
+      gaplessPlayback: true,
     );
   }
 

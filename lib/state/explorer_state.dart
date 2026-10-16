@@ -56,6 +56,7 @@ class ExplorerState extends ChangeNotifier {
   List<FsEntry>? _filteredCacheResult;
 
   int _activeTabIndex = 0;
+  final Map<String, int> _loadGenerationByTabId = <String, int>{};
   bool isRightPanelOpen = false;
   SidePanelTab activeRightTab = SidePanelTab.preview;
   String? propertyTargetPath;
@@ -99,14 +100,22 @@ class ExplorerState extends ChangeNotifier {
   }
 
   Future<void> loadEntries(String tabId, String path) async {
+    final generation = (_loadGenerationByTabId[tabId] ?? 0) + 1;
+    _loadGenerationByTabId[tabId] = generation;
     _loadingByTabId[tabId] = true;
     _errorsByTabId[tabId] = null;
     notifyListeners();
 
     try {
       await _restoreFolderViewState(tabId: tabId, path: path);
+      if (!_isCurrentLoad(tabId, generation)) {
+        return;
+      }
       final directory = Directory(path);
       final exists = await directory.exists();
+      if (!_isCurrentLoad(tabId, generation)) {
+        return;
+      }
       if (!exists) {
         _entriesByTabId[tabId] = const <FsEntry>[];
         _errorsByTabId[tabId] = 'not_found';
@@ -116,23 +125,16 @@ class ExplorerState extends ChangeNotifier {
       }
 
       final entities = directory.listSync(followLinks: false);
-      final nativeDatesByPath = await FileMetadataService.datesForPaths(
-        entities.map((entity) => entity.path).toList(growable: false),
-      );
       final entries = <FsEntry>[];
       for (final entity in entities) {
         try {
           final stat = entity.statSync();
-          final nativeDates = nativeDatesByPath[entity.path];
           entries.add(
             FsEntry(
               path: entity.path,
               name: folderName(entity.path),
               isDirectory: stat.type == FileSystemEntityType.directory,
-              createdAt:
-                  nativeDates?.createdAt ??
-                  nativeDates?.dateAddedAt ??
-                  stat.changed,
+              createdAt: stat.changed,
               updatedAt: stat.modified,
               size: stat.size,
             ),
@@ -142,26 +144,96 @@ class ExplorerState extends ChangeNotifier {
         }
       }
 
-      entries.sort((a, b) {
-        if (a.isDirectory != b.isDirectory) {
-          return a.isDirectory ? -1 : 1;
-        }
-        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-      });
+      _sortEntries(entries);
+      if (!_isCurrentLoad(tabId, generation)) {
+        return;
+      }
 
       _entriesByTabId[tabId] = entries;
       _errorsByTabId[tabId] = null;
       _loadingByTabId[tabId] = false;
+      _invalidateFilteredCache();
       notifyListeners();
       unawaited(
-        _folderIndexService.indexFolder(folderPath: path, entries: entries),
+        _backfillNativeDates(
+          tabId: tabId,
+          folderPath: path,
+          generation: generation,
+          entries: entries,
+        ),
       );
     } catch (_) {
+      if (!_isCurrentLoad(tabId, generation)) {
+        return;
+      }
       _entriesByTabId[tabId] = const <FsEntry>[];
       _errorsByTabId[tabId] = 'error';
       _loadingByTabId[tabId] = false;
       notifyListeners();
     }
+  }
+
+  bool _isCurrentLoad(String tabId, int generation) {
+    return _loadGenerationByTabId[tabId] == generation &&
+        _tabs.any((tab) => tab.id == tabId);
+  }
+
+  Future<void> _backfillNativeDates({
+    required String tabId,
+    required String folderPath,
+    required int generation,
+    required List<FsEntry> entries,
+  }) async {
+    var indexedEntries = entries;
+    try {
+      final nativeDatesByPath = await FileMetadataService.datesForPaths(
+        entries.map((entry) => entry.path).toList(growable: false),
+      );
+      if (!_isCurrentLoad(tabId, generation) ||
+          !identical(_entriesByTabId[tabId], entries)) {
+        return;
+      }
+
+      var changed = false;
+      final nextEntries = <FsEntry>[];
+      for (final entry in entries) {
+        final nativeDates = nativeDatesByPath[entry.path];
+        final createdAt = nativeDates?.createdAt ?? nativeDates?.dateAddedAt;
+        if (createdAt == null || createdAt == entry.createdAt) {
+          nextEntries.add(entry);
+          continue;
+        }
+        changed = true;
+        nextEntries.add(
+          FsEntry(
+            path: entry.path,
+            name: entry.name,
+            isDirectory: entry.isDirectory,
+            createdAt: createdAt,
+            updatedAt: entry.updatedAt,
+            size: entry.size,
+          ),
+        );
+      }
+      if (changed &&
+          _isCurrentLoad(tabId, generation) &&
+          identical(_entriesByTabId[tabId], entries)) {
+        _entriesByTabId[tabId] = nextEntries;
+        _invalidateFilteredCache();
+        notifyListeners();
+        indexedEntries = nextEntries;
+      }
+    } catch (_) {
+      // Keep the stat-based timestamps already on screen.
+    }
+
+    if (!_isCurrentLoad(tabId, generation)) {
+      return;
+    }
+    await _folderIndexService.indexFolder(
+      folderPath: folderPath,
+      entries: indexedEntries,
+    );
   }
 
   void selectTab(int index) {

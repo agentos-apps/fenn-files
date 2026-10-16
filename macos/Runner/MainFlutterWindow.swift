@@ -4,6 +4,119 @@ import FlutterMacOS
 
 class MainFlutterWindow: NSWindow, NSWindowDelegate {
   private let terminalLauncherPrefix = "fenn-terminal-launch-"
+  private let iconQueue = DispatchQueue(label: "fenn.file-icons", qos: .userInitiated)
+  private let iconPngCache: NSCache<NSString, NSData> = {
+    let cache = NSCache<NSString, NSData>()
+    cache.countLimit = 512
+    return cache
+  }()
+
+  /// Generic files share one PNG per content type. Apps, packages, symlinks,
+  /// and anything with its own icon stay keyed by path.
+  private func iconCacheKey(path: String, pixelSize: Int) -> String {
+    let url = URL(fileURLWithPath: path)
+    let keys: Set<URLResourceKey> = [
+      .isDirectoryKey,
+      .isPackageKey,
+      .isApplicationKey,
+      .isSymbolicLinkKey,
+      .customIconKey,
+      .contentTypeKey,
+    ]
+    guard let values = try? url.resourceValues(forKeys: keys) else {
+      return "path:\(pixelSize):\(path)"
+    }
+    if values.isSymbolicLink == true
+      || values.isApplication == true
+      || values.isPackage == true
+      || values.customIcon != nil
+    {
+      return "path:\(pixelSize):\(path)"
+    }
+    if values.isDirectory == true {
+      return "type:\(pixelSize):public.folder"
+    }
+    if let identifier = values.contentType?.identifier, !identifier.isEmpty {
+      return "type:\(pixelSize):\(identifier)"
+    }
+    let ext = url.pathExtension.lowercased()
+    if ext.isEmpty {
+      return "type:\(pixelSize):public.data"
+    }
+    return "type:\(pixelSize):ext.\(ext)"
+  }
+
+  /// Scales to the requested pixel size with Core Graphics, then PNG-encodes.
+  /// Safe to call off the main thread: it does not draw into a window.
+  private func pngData(icon: NSImage, pointSize: Double, scale: CGFloat) -> Data? {
+    let points = max(pointSize, 1)
+    let pixels = max(Int((CGFloat(points) * scale).rounded()), 1)
+    icon.size = NSSize(width: points, height: points)
+    var proposed = NSRect(x: 0, y: 0, width: points, height: points)
+    guard
+      let source = icon.cgImage(forProposedRect: &proposed, context: nil, hints: nil)
+    else {
+      return nil
+    }
+    guard
+      let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+      let context = CGContext(
+        data: nil,
+        width: pixels,
+        height: pixels,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: colorSpace,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else {
+      return nil
+    }
+    context.interpolationQuality = .medium
+    context.draw(source, in: CGRect(x: 0, y: 0, width: pixels, height: pixels))
+    guard let scaled = context.makeImage() else {
+      return nil
+    }
+    let rep = NSBitmapImageRep(cgImage: scaled)
+    return rep.representation(using: .png, properties: [:])
+  }
+
+  private func deliverFileIcons(
+    paths: [String],
+    pointSize: Double,
+    result: @escaping FlutterResult
+  ) {
+    let scale = NSScreen.main?.backingScaleFactor ?? 2
+    iconQueue.async { [weak self] in
+      guard let self else {
+        DispatchQueue.main.async {
+          result([String: FlutterStandardTypedData]())
+        }
+        return
+      }
+
+      var payload: [String: FlutterStandardTypedData] = [:]
+      let pixelSize = max(Int((CGFloat(max(pointSize, 1)) * scale).rounded()), 1)
+      for path in paths {
+        let key = self.iconCacheKey(path: path, pixelSize: pixelSize) as NSString
+        let data: Data
+        if let cached = self.iconPngCache.object(forKey: key) {
+          data = cached as Data
+        } else {
+          let icon = NSWorkspace.shared.icon(forFile: path)
+          guard let encoded = self.pngData(icon: icon, pointSize: pointSize, scale: scale) else {
+            continue
+          }
+          self.iconPngCache.setObject(encoded as NSData, forKey: key)
+          data = encoded
+        }
+        payload[path] = FlutterStandardTypedData(bytes: data)
+      }
+
+      DispatchQueue.main.async {
+        result(payload)
+      }
+    }
+  }
 
   private func resolveFileDates(path: String) -> [String: Int64] {
     let fileURL = URL(fileURLWithPath: path)
@@ -317,32 +430,22 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     let iconChannel = FlutterMethodChannel(
       name: "fenn_files/file_icons",
       binaryMessenger: flutterViewController.engine.binaryMessenger)
-    iconChannel.setMethodCallHandler { call, result in
-      guard call.method == "getFileIcon" else {
+    iconChannel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "getFileIcons" else {
         result(FlutterMethodNotImplemented)
         return
       }
       guard
+        let self,
         let args = call.arguments as? [String: Any],
-        let path = args["path"] as? String
+        let paths = args["paths"] as? [String]
       else {
-        result(nil)
+        result([String: FlutterStandardTypedData]())
         return
       }
 
       let iconSize = (args["size"] as? NSNumber)?.doubleValue ?? 16
-      let size = NSSize(width: iconSize, height: iconSize)
-      let icon = NSWorkspace.shared.icon(forFile: path)
-      icon.size = size
-      guard
-        let tiffData = icon.tiffRepresentation,
-        let bitmap = NSBitmapImageRep(data: tiffData),
-        let pngData = bitmap.representation(using: .png, properties: [:])
-      else {
-        result(nil)
-        return
-      }
-      result(FlutterStandardTypedData(bytes: pngData))
+      self.deliverFileIcons(paths: paths, pointSize: iconSize, result: result)
     }
 
     let fileOpenChannel = FlutterMethodChannel(
@@ -479,19 +582,25 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         result([String: [String: Int64]]())
         return
       }
-      guard let self else {
-        result([String: [String: Int64]]())
-        return
-      }
+      DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        guard let self else {
+          DispatchQueue.main.async {
+            result([String: [String: Int64]]())
+          }
+          return
+        }
 
-      var dataByPath: [String: [String: Int64]] = [:]
-      for path in paths {
-        let dates = self.resolveFileDates(path: path)
-        if !dates.isEmpty {
-          dataByPath[path] = dates
+        var dataByPath: [String: [String: Int64]] = [:]
+        for path in paths {
+          let dates = self.resolveFileDates(path: path)
+          if !dates.isEmpty {
+            dataByPath[path] = dates
+          }
+        }
+        DispatchQueue.main.async {
+          result(dataByPath)
         }
       }
-      result(dataByPath)
     }
 
     let pdfPreviewChannel = FlutterMethodChannel(
