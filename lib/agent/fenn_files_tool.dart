@@ -22,8 +22,10 @@ class FennFilesTool implements Tool {
     })?
     onOpenDirectoryInTerminal,
     Future<bool> Function(String input)? onPtyInput,
+    Future<bool> Function(String path)? onNavigateToDirectory,
   }) : _cwd = initialCwd,
        _onFilesChanged = onFilesChanged,
+       _onNavigateToDirectory = onNavigateToDirectory,
        _onOpenPath = onOpenPath ?? FileOpenService.open,
        _onListOpenWithApps =
            onListOpenWithApps ?? FileOpenService.listOpenWithApps,
@@ -94,6 +96,7 @@ class FennFilesTool implements Tool {
 
   final IndexQueryService _indexQueryService = IndexQueryService();
   final Future<void> Function()? _onFilesChanged;
+  final Future<bool> Function(String path)? _onNavigateToDirectory;
   final Future<bool> Function(String path) _onOpenPath;
   final Future<List<OpenWithApp>> Function(String path) _onListOpenWithApps;
   final Future<bool> Function({required String path, required String appPath})
@@ -122,7 +125,7 @@ class FennFilesTool implements Tool {
       return _pwd();
     }
     if (name == _cdName) {
-      return _cd(arguments);
+      return await _cd(arguments);
     }
     if (name == _lsName) {
       return _ls(arguments);
@@ -946,7 +949,7 @@ class FennFilesTool implements Tool {
     return <String, dynamic>{'cwd': _currentCwd};
   }
 
-  Map<String, dynamic> _cd(Map<String, dynamic>? arguments) {
+  Future<Map<String, dynamic>> _cd(Map<String, dynamic>? arguments) async {
     final path = _asString(arguments?['path'])?.trim();
     if (path == null || path.isEmpty) {
       return _invalidArgument('path is required.');
@@ -959,6 +962,10 @@ class FennFilesTool implements Tool {
     }
 
     setWorkingDirectory(directory.absolute.path);
+    final navigate = _onNavigateToDirectory;
+    if (navigate != null) {
+      await navigate(_currentCwd);
+    }
     return <String, dynamic>{'cwd': _currentCwd};
   }
 

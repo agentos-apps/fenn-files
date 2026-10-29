@@ -300,6 +300,24 @@ void main() {
     expect((nextPwd['cwd'] as String), endsWith('/$folderName/docs'));
   });
 
+  test('cd invokes onNavigateToDirectory when provided', () async {
+    final navigatedPaths = <String>[];
+    final navigatingTool = FennFilesTool(
+      initialCwd: tempDir.path,
+      onNavigateToDirectory: (path) async {
+        navigatedPaths.add(path);
+        return true;
+      },
+    );
+    await navigatingTool.init();
+
+    await navigatingTool.call('cd', <String, dynamic>{'path': 'docs'});
+
+    expect(navigatedPaths, hasLength(1));
+    expect(navigatedPaths.single, endsWith('/${_nameOf(tempDir.path)}/docs'));
+    await navigatingTool.dispose();
+  });
+
   test('setWorkingDirectory syncs cwd from explorer state', () async {
     tool.setWorkingDirectory('${tempDir.path}/docs');
     final pwd = await tool.call('pwd', null);

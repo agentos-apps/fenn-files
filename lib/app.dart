@@ -80,6 +80,7 @@ class _FennFilesAppState extends State<FennFilesApp> {
       initialCwd: _explorerState.activeTab.currentPath,
       onFilesChanged: _explorerState.loadEntriesForActiveTab,
       onOpenPath: _handleToolOpenPath,
+      onNavigateToDirectory: _explorerState.openFolderInCurrentTab,
     );
     _agentRuntime = ChatKitRuntime(
       config: _agentConfig,
