@@ -304,7 +304,7 @@ class FileOpenService {
       return false;
     }
 
-    if (Platform.isMacOS) {
+    if (Platform.isMacOS || Platform.isWindows) {
       try {
         final ok = await _channel.invokeMethod<bool>('openFileWithApp', {
           'path': path,
@@ -404,5 +404,22 @@ end tell
       return null;
     }
     return value;
+  }
+
+  static Future<bool> showOpenWithSystemPicker(String path) async {
+    if (!Platform.isWindows) {
+      return false;
+    }
+    if (!File(path).existsSync() && !Directory(path).existsSync()) {
+      return false;
+    }
+    try {
+      final ok = await _channel.invokeMethod<bool>('showOpenWithSystemPicker', {
+        'path': path,
+      });
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 }

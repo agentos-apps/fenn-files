@@ -99,6 +99,111 @@ class SharedHomePage extends StatefulWidget {
   State<SharedHomePage> createState() => _SharedHomePageState();
 }
 
+/// Hover 子菜单与右键 [showMenu] 的生命周期绑定，用 [epoch] 作废异步结果。
+class _ContextMenuFlyoutController {
+  static const Duration openDelay = Duration(milliseconds: 180);
+  static const Duration closeDelay = Duration(milliseconds: 140);
+  static const Duration suppressRowExitDelay = Duration(milliseconds: 220);
+
+  int _epoch = 0;
+  OverlayEntry? _entry;
+  Timer? _openTimer;
+  Timer? _closeTimer;
+  Timer? _suppressRowExitTimer;
+
+  bool isOverlayVisible = false;
+  bool pointerInMenuRow = false;
+  bool pointerInOverlay = false;
+  bool suppressMenuRowExit = false;
+
+  int captureEpoch() => _epoch;
+
+  bool isEpochAlive(int epoch) => epoch == _epoch;
+
+  void invalidatePending() {
+    _epoch++;
+    _openTimer?.cancel();
+    _openTimer = null;
+  }
+
+  void onContextMenuClosed() {
+    invalidatePending();
+    _closeTimer?.cancel();
+    _closeTimer = null;
+    hideOverlay();
+  }
+
+  void hideOverlay() {
+    _entry?.remove();
+    _entry = null;
+    isOverlayVisible = false;
+    pointerInOverlay = false;
+    pointerInMenuRow = false;
+  }
+
+  void dismiss({required bool popPrimaryMenu, VoidCallback? popPrimary}) {
+    invalidatePending();
+    _closeTimer?.cancel();
+    _closeTimer = null;
+    hideOverlay();
+    if (popPrimaryMenu) {
+      popPrimary?.call();
+    }
+  }
+
+  void dispose() {
+    onContextMenuClosed();
+    _suppressRowExitTimer?.cancel();
+  }
+
+  void scheduleOpen(void Function(int epoch) onOpen) {
+    invalidatePending();
+    final epoch = _epoch;
+    _openTimer = Timer(openDelay, () {
+      _openTimer = null;
+      if (!isEpochAlive(epoch) ||
+          !pointerInMenuRow ||
+          isOverlayVisible) {
+        return;
+      }
+      onOpen(epoch);
+    });
+  }
+
+  void cancelScheduledClose() {
+    _closeTimer?.cancel();
+    _closeTimer = null;
+  }
+
+  void scheduleCloseIfIdle(VoidCallback onClose) {
+    cancelScheduledClose();
+    _closeTimer = Timer(closeDelay, () {
+      _closeTimer = null;
+      if (!isOverlayVisible || pointerInMenuRow || pointerInOverlay) {
+        return;
+      }
+      onClose();
+    });
+  }
+
+  void activateMenuRowExitSuppression() {
+    suppressMenuRowExit = true;
+    _suppressRowExitTimer?.cancel();
+    _suppressRowExitTimer = Timer(suppressRowExitDelay, () {
+      suppressMenuRowExit = false;
+    });
+  }
+
+  void mountOverlay(OverlayEntry entry) {
+    hideOverlay();
+    _entry = entry;
+    isOverlayVisible = true;
+    pointerInOverlay = false;
+    _openTimer = null;
+    cancelScheduledClose();
+  }
+}
+
 class _SharedHomePageState extends State<SharedHomePage> {
   final double _menuItemHeight = 24;
   final double _listHeaderSeparatorWidth = 8;
@@ -130,15 +235,8 @@ class _SharedHomePageState extends State<SharedHomePage> {
   Timer? _typeAheadClearTimer;
 
   bool _entryContextMenuOpening = false;
-  Timer? _openWithSubmenuOpenTimer;
-  Timer? _openWithSubmenuCloseTimer;
-  Timer? _openWithSuppressItemExitTimer;
-  OverlayEntry? _openWithSubmenuEntry;
-  bool _isOpenWithSubmenuOpen = false;
-  bool _isPointerInOpenWithItem = false;
-  bool _isPointerInOpenWithSubmenu = false;
-  bool _suppressOpenWithItemExit = false;
-  int _openWithSubmenuRequestId = 0;
+  final _ContextMenuFlyoutController _contextMenuFlyout =
+      _ContextMenuFlyoutController();
   bool _isLeftSidebarOpen = true;
   final Set<String> _selectedEntryPaths = <String>{};
   String? _selectionAnchorPath;
@@ -523,14 +621,10 @@ class _SharedHomePageState extends State<SharedHomePage> {
   void dispose() {
     widget.onTerminalPtyInputHandlerChanged(null);
     widget.state.removeListener(_syncControllersWithState);
-    _openWithSubmenuOpenTimer?.cancel();
-    _openWithSubmenuCloseTimer?.cancel();
-    _openWithSuppressItemExitTimer?.cancel();
+    _contextMenuFlyout.dispose();
     _typeAheadClearTimer?.cancel();
     _pendingInlineRenameTimer?.cancel();
     _folderScrollSettledTimer?.cancel();
-    _openWithSubmenuEntry?.remove();
-    _openWithSubmenuEntry = null;
     _disposePreviewMediaController();
     _disposeTerminalSessions();
     _listScrollController.removeListener(_handleFolderScrollActivity);

@@ -50,6 +50,7 @@ class AppText {
   }
   String get open => isZh ? '打开' : 'Open';
   String get openWith => isZh ? '打开方式' : 'Open with';
+  String get chooseOpenWith => isZh ? '选择打开方式' : 'Choose how to open';
   String get openInTerminal => isZh ? '在终端中打开' : 'Open in Terminal';
   String get openInFileManager {
     if (Platform.isMacOS) {

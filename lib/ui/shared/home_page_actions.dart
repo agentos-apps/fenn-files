@@ -2,16 +2,28 @@ part of 'home_page.dart';
 
 extension _HomePageActions on _SharedHomePageState {
   static const double _appSubmenuGap = 2;
-  static const Duration _appSubmenuOpenDelay = Duration(milliseconds: 180);
-  static const Duration _appSubmenuCloseDelay = Duration(milliseconds: 140);
   static const double _appSubmenuVerticalPadding = 4;
   static const double _appSubmenuMaxHeight = 360;
 
-  void _cancelAppSubmenuOpen() {
-    _openWithSubmenuOpenTimer?.cancel();
-    _openWithSubmenuOpenTimer = null;
-    _openWithSubmenuRequestId++;
+  void _popPrimaryContextMenuAfterFlyout() {
+    if (_entryContextMenuOpening && mounted) {
+      Navigator.of(context).pop('_dismissPrimaryAfterSubmenuOutsideTap');
+    }
   }
+
+  void _dismissContextMenuFlyout({required bool popPrimaryMenu}) {
+    _contextMenuFlyout.dismiss(
+      popPrimaryMenu: popPrimaryMenu,
+      popPrimary: _popPrimaryContextMenuAfterFlyout,
+    );
+  }
+
+  void _finishContextMenuSession() {
+    _entryContextMenuOpening = false;
+    _contextMenuFlyout.onContextMenuClosed();
+  }
+
+  bool _flyoutEpochAlive(int epoch) => _contextMenuFlyout.isEpochAlive(epoch);
 
   String _platformShortcut(String key) {
     if (Platform.isMacOS) {
@@ -70,59 +82,19 @@ extension _HomePageActions on _SharedHomePageState {
     }
   }
 
-  void _cancelAppSubmenuClose() {
-    _openWithSubmenuCloseTimer?.cancel();
-    _openWithSubmenuCloseTimer = null;
-  }
-
-  void _scheduleAppSubmenuOpen({
+  void _scheduleContextMenuFlyoutOpen({
     required Offset origin,
     required double width,
-    required Future<void> Function(Offset origin, double width, int requestId)
-    openSubmenu,
+    required Future<void> Function(Offset origin, double width, int epoch)
+    openFlyout,
   }) {
-    _cancelAppSubmenuOpen();
-    final requestId = _openWithSubmenuRequestId;
-    _openWithSubmenuOpenTimer = Timer(_appSubmenuOpenDelay, () {
-      _openWithSubmenuOpenTimer = null;
-      if (!mounted || !_isPointerInOpenWithItem || _isOpenWithSubmenuOpen) {
+    _contextMenuFlyout.cancelScheduledClose();
+    _contextMenuFlyout.scheduleOpen((epoch) {
+      if (!mounted) {
         return;
       }
-      unawaited(openSubmenu(origin, width, requestId));
+      unawaited(openFlyout(origin, width, epoch));
     });
-  }
-
-  void _activateAppSubmenuItemExitSuppression() {
-    _suppressOpenWithItemExit = true;
-    _openWithSuppressItemExitTimer?.cancel();
-    _openWithSuppressItemExitTimer = Timer(
-      const Duration(milliseconds: 220),
-      () => _suppressOpenWithItemExit = false,
-    );
-  }
-
-  void _scheduleAppSubmenuClose() {
-    _cancelAppSubmenuClose();
-    _openWithSubmenuCloseTimer = Timer(_appSubmenuCloseDelay, () {
-      if (!_isOpenWithSubmenuOpen ||
-          _isPointerInOpenWithItem ||
-          _isPointerInOpenWithSubmenu) {
-        return;
-      }
-      _removeAppSubmenu(closePrimary: false);
-    });
-  }
-
-  void _removeAppSubmenu({required bool closePrimary}) {
-    _cancelAppSubmenuOpen();
-    _openWithSubmenuEntry?.remove();
-    _openWithSubmenuEntry = null;
-    _isOpenWithSubmenuOpen = false;
-    _isPointerInOpenWithSubmenu = false;
-    _cancelAppSubmenuClose();
-    if (closePrimary && _entryContextMenuOpening && mounted) {
-      Navigator.of(context).pop('_dismissPrimaryAfterSubmenuOutsideTap');
-    }
   }
 
   TextStyle _submenuTextStyle() {
@@ -184,8 +156,8 @@ extension _HomePageActions on _SharedHomePageState {
 
   PopupMenuItem<String> _buildSubmenuMenuItem({
     required String label,
-    required Future<void> Function(Offset origin, double width, int requestId)
-    openSubmenu,
+    required Future<void> Function(Offset origin, double width, int epoch)
+    openFlyout,
   }) {
     return PopupMenuItem<String>(
       enabled: false,
@@ -195,71 +167,49 @@ extension _HomePageActions on _SharedHomePageState {
         builder: (itemContext) {
           return MouseRegion(
             onEnter: (_) {
-              if (!Platform.isMacOS) {
-                return;
-              }
               final box = itemContext.findRenderObject() as RenderBox?;
               if (box == null) {
                 return;
               }
-              _isPointerInOpenWithItem = true;
-              _cancelAppSubmenuClose();
-              _scheduleAppSubmenuOpen(
+              _contextMenuFlyout.pointerInMenuRow = true;
+              _contextMenuFlyout.cancelScheduledClose();
+              _scheduleContextMenuFlyoutOpen(
                 origin: box.localToGlobal(Offset.zero),
                 width: box.size.width,
-                openSubmenu: openSubmenu,
+                openFlyout: openFlyout,
               );
             },
             onExit: (_) {
-              _isPointerInOpenWithItem = false;
-              _cancelAppSubmenuOpen();
-              if (_suppressOpenWithItemExit) {
-                _scheduleAppSubmenuClose();
-                return;
+              _contextMenuFlyout.pointerInMenuRow = false;
+              if (!_contextMenuFlyout.suppressMenuRowExit &&
+                  !_contextMenuFlyout.isOverlayVisible) {
+                _contextMenuFlyout.invalidatePending();
               }
-              _scheduleAppSubmenuClose();
+              _contextMenuFlyout.scheduleCloseIfIdle(
+                () => _dismissContextMenuFlyout(popPrimaryMenu: false),
+              );
             },
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                final box = itemContext.findRenderObject() as RenderBox?;
-                if (box == null) {
-                  return;
-                }
-                _isPointerInOpenWithItem = true;
-                _cancelAppSubmenuClose();
-                _cancelAppSubmenuOpen();
-                final requestId = _openWithSubmenuRequestId;
-                unawaited(
-                  openSubmenu(
-                    box.localToGlobal(Offset.zero),
-                    box.size.width,
-                    requestId,
-                  ),
-                );
-              },
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: _colors(context).normalText,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w400,
-                        height: 1.1,
-                      ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: _colors(context).normalText,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                      height: 1.1,
                     ),
                   ),
-                  Icon(
-                    CupertinoIcons.chevron_right,
-                    size: 11,
-                    color: _colors(context).subtleText,
-                  ),
-                ],
-              ),
+                ),
+                Icon(
+                  CupertinoIcons.chevron_right,
+                  size: 11,
+                  color: _colors(context).subtleText,
+                ),
+              ],
             ),
           );
         },
@@ -273,16 +223,17 @@ extension _HomePageActions on _SharedHomePageState {
   }) {
     return _buildSubmenuMenuItem(
       label: label,
-      openSubmenu: (origin, width, requestId) async {
-        if (_isOpenWithSubmenuOpen) {
+      openFlyout: (origin, width, epoch) async {
+        if (_contextMenuFlyout.isOverlayVisible ||
+            !_flyoutEpochAlive(epoch)) {
           return;
         }
-        _activateAppSubmenuItemExitSuppression();
+        _contextMenuFlyout.activateMenuRowExitSuppression();
         await _showOpenWithSubmenu(
           anchorOrigin: origin,
           anchorWidth: width,
           path: path,
-          requestId: requestId,
+          flyoutEpoch: epoch,
         );
       },
     );
@@ -304,20 +255,24 @@ extension _HomePageActions on _SharedHomePageState {
   }) {
     return _buildSubmenuMenuItem(
       label: label,
-      openSubmenu: (origin, width, requestId) async {
-        if (_isOpenWithSubmenuOpen) {
+      openFlyout: (origin, width, epoch) async {
+        if (_contextMenuFlyout.isOverlayVisible ||
+            !_flyoutEpochAlive(epoch)) {
           return;
         }
-        _activateAppSubmenuItemExitSuppression();
+        _contextMenuFlyout.activateMenuRowExitSuppression();
         final canAddToAgent = await _canAddSelectedImageToAgent(
           selectedEntries,
         );
+        if (!_flyoutEpochAlive(epoch)) {
+          return;
+        }
         _showAgentActionsSubmenu(
           anchorOrigin: origin,
           anchorWidth: width,
           selectedEntries: selectedEntries,
           canAddToAgent: canAddToAgent,
-          requestId: requestId,
+          flyoutEpoch: epoch,
         );
       },
     );
@@ -403,64 +358,71 @@ extension _HomePageActions on _SharedHomePageState {
   }
 
   Future<void> _openEntryWith(String path) async {
-    String? appPath;
-    if (Platform.isMacOS) {
-      final apps = await FileOpenService.listOpenWithApps(path);
-      if (apps.isEmpty) {
-        _showSnack(widget.text.noCompatibleApps);
-        return;
-      }
-      if (!mounted) {
-        return;
-      }
-      appPath = await showDialog<String>(
-        context: context,
-        builder: (context) {
-          return AlertDialog(
-            title: Text(widget.text.chooseApplication),
-            content: SizedBox(
-              width: 420,
-              height: 320,
-              child: ListView.separated(
-                itemCount: apps.length,
-                separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (context, index) {
-                  final app = apps[index];
-                  return ListTile(
-                    dense: true,
-                    title: Text(
-                      app.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(
-                      app.path,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    onTap: () => Navigator.of(context).pop(app.path),
-                  );
-                },
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(widget.text.cancel),
-              ),
-            ],
-          );
-        },
-      );
-    } else {
-      appPath = await FileOpenService.askAppPath(
+    if (!Platform.isMacOS) {
+      final appPath = await FileOpenService.askAppPath(
         context,
         title: widget.text.chooseApplication,
         hint: widget.text.appPathHint,
         confirm: widget.text.confirm,
         cancel: widget.text.cancel,
       );
+      if (appPath == null || appPath.isEmpty) {
+        return;
+      }
+      final ok = await FileOpenService.openWith(path: path, appPath: appPath);
+      if (!ok) {
+        _showSnack(widget.text.openWithFailed);
+      }
+      return;
     }
+
+    final apps = await FileOpenService.listOpenWithApps(path);
+    if (apps.isEmpty) {
+      _showSnack(widget.text.noCompatibleApps);
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    final appPath = await showDialog<String>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text(widget.text.chooseApplication),
+          content: SizedBox(
+            width: 420,
+            height: 320,
+            child: ListView.separated(
+              itemCount: apps.length,
+              separatorBuilder: (_, _) => const Divider(height: 1),
+              itemBuilder: (context, index) {
+                final app = apps[index];
+                return ListTile(
+                  dense: true,
+                  title: Text(
+                    app.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    app.path,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () => Navigator.of(context).pop(app.path),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(widget.text.cancel),
+            ),
+          ],
+        );
+      },
+    );
 
     if (appPath == null || appPath.isEmpty) {
       return;
@@ -476,62 +438,66 @@ extension _HomePageActions on _SharedHomePageState {
     required Offset anchorOrigin,
     required double anchorWidth,
     required String path,
-    required int requestId,
+    int? flyoutEpoch,
   }) async {
-    if (Platform.isMacOS) {
-      final submenuStyle = _submenuTextStyle();
-      final menuState = ValueNotifier<_OpenWithSubmenuState>(
-        _OpenWithSubmenuState.loading(),
-      );
-      final submenuWidthNotifier = ValueNotifier<double>(
-        _openWithMenuWidth(<String>[widget.text.loading], submenuStyle),
-      );
-      final submenuPosition = _resolveSubmenuPosition(
-        anchorOrigin: anchorOrigin,
-        anchorWidth: anchorWidth,
-        submenuWidth: submenuWidthNotifier.value,
-        submenuHeight: (_menuItemHeight * 3) + (_appSubmenuVerticalPadding * 2),
-      );
-
-      _showAppSubmenuOverlay(
-        globalPosition: submenuPosition,
-        submenuWidthListenable: submenuWidthNotifier,
-        child: ValueListenableBuilder<_OpenWithSubmenuState>(
-          valueListenable: menuState,
-          builder: (context, state, _) {
-            return _buildOpenWithSubmenuContent(
-              state: state,
-              path: path,
-              style: submenuStyle,
-            );
-          },
-        ),
-      );
-      unawaited(
-        _populateOpenWithSubmenu(
-          path: path,
-          requestId: requestId,
-          stateNotifier: menuState,
-          widthNotifier: submenuWidthNotifier,
-          style: submenuStyle,
-        ),
-      );
+    if (flyoutEpoch != null && !_flyoutEpochAlive(flyoutEpoch)) {
+      return;
+    }
+    if (!Platform.isMacOS) {
+      await _openEntryWith(path);
       return;
     }
 
-    await _openEntryWith(path);
+    final submenuStyle = _submenuTextStyle();
+    final menuState = ValueNotifier<_OpenWithSubmenuState>(
+      _OpenWithSubmenuState.loading(),
+    );
+    final submenuWidthNotifier = ValueNotifier<double>(
+      _openWithMenuWidth(<String>[widget.text.loading], submenuStyle),
+    );
+    final submenuPosition = _resolveSubmenuPosition(
+      anchorOrigin: anchorOrigin,
+      anchorWidth: anchorWidth,
+      submenuWidth: submenuWidthNotifier.value,
+      submenuHeight: (_menuItemHeight * 3) + (_appSubmenuVerticalPadding * 2),
+    );
+
+    _showAppSubmenuOverlay(
+      globalPosition: submenuPosition,
+      submenuWidthListenable: submenuWidthNotifier,
+      child: ValueListenableBuilder<_OpenWithSubmenuState>(
+        valueListenable: menuState,
+        builder: (context, state, _) {
+          return _buildOpenWithSubmenuContent(
+            state: state,
+            path: path,
+            style: submenuStyle,
+          );
+        },
+      ),
+    );
+    unawaited(
+      _populateOpenWithSubmenu(
+        path: path,
+        flyoutEpoch: flyoutEpoch,
+        stateNotifier: menuState,
+        widthNotifier: submenuWidthNotifier,
+        style: submenuStyle,
+      ),
+    );
   }
 
   Future<void> _populateOpenWithSubmenu({
     required String path,
-    required int requestId,
     required ValueNotifier<_OpenWithSubmenuState> stateNotifier,
     required ValueNotifier<double> widthNotifier,
     required TextStyle style,
+    int? flyoutEpoch,
   }) async {
     try {
       final defaultPath = await FileOpenService.defaultOpenWithAppPath(path);
-      if (!mounted || requestId != _openWithSubmenuRequestId) {
+      if (!mounted ||
+          (flyoutEpoch != null && !_flyoutEpochAlive(flyoutEpoch))) {
         return;
       }
       if (defaultPath != null) {
@@ -549,7 +515,7 @@ extension _HomePageActions on _SharedHomePageState {
             app,
           ) {
             if (!mounted ||
-                requestId != _openWithSubmenuRequestId ||
+                (flyoutEpoch != null && !_flyoutEpochAlive(flyoutEpoch)) ||
                 app == null) {
               return;
             }
@@ -567,11 +533,14 @@ extension _HomePageActions on _SharedHomePageState {
       }
 
       final appPaths = await FileOpenService.listOpenWithAppPaths(path);
-      if (!mounted || requestId != _openWithSubmenuRequestId) {
+      if (!mounted ||
+          (flyoutEpoch != null && !_flyoutEpochAlive(flyoutEpoch))) {
         return;
       }
       if (appPaths.isEmpty) {
-        stateNotifier.value = _OpenWithSubmenuState.empty();
+        if (defaultPath == null) {
+          stateNotifier.value = _OpenWithSubmenuState.empty();
+        }
         return;
       }
 
@@ -600,7 +569,7 @@ extension _HomePageActions on _SharedHomePageState {
         unawaited(
           FileOpenService.appInfoForPath(appPath).then((app) {
             if (!mounted ||
-                requestId != _openWithSubmenuRequestId ||
+                (flyoutEpoch != null && !_flyoutEpochAlive(flyoutEpoch)) ||
                 app == null) {
               return;
             }
@@ -629,7 +598,8 @@ extension _HomePageActions on _SharedHomePageState {
         );
       }
     } catch (_) {
-      if (!mounted || requestId != _openWithSubmenuRequestId) {
+      if (!mounted ||
+          (flyoutEpoch != null && !_flyoutEpochAlive(flyoutEpoch))) {
         return;
       }
       stateNotifier.value = _OpenWithSubmenuState.empty();
@@ -757,9 +727,9 @@ extension _HomePageActions on _SharedHomePageState {
     required double anchorWidth,
     required List<FsEntry> selectedEntries,
     required bool canAddToAgent,
-    required int requestId,
+    required int flyoutEpoch,
   }) {
-    if (!mounted || requestId != _openWithSubmenuRequestId) {
+    if (!mounted || !_flyoutEpochAlive(flyoutEpoch)) {
       return;
     }
     final submenuStyle = _submenuTextStyle();
@@ -788,7 +758,7 @@ extension _HomePageActions on _SharedHomePageState {
             style: submenuStyle,
             enabled: canAddToAgent,
             onTap: () async {
-              _removeAppSubmenu(closePrimary: true);
+              _dismissContextMenuFlyout(popPrimaryMenu: true);
               await _addImageEntryToAgent(selectedEntries);
             },
           ),
@@ -796,7 +766,7 @@ extension _HomePageActions on _SharedHomePageState {
             label: widget.text.agentReferenceAction,
             style: submenuStyle,
             onTap: () async {
-              _removeAppSubmenu(closePrimary: true);
+              _dismissContextMenuFlyout(popPrimaryMenu: true);
               await _quoteEntriesToAgent(selectedEntries);
             },
           ),
@@ -810,11 +780,6 @@ extension _HomePageActions on _SharedHomePageState {
     required ValueNotifier<double> submenuWidthListenable,
     required Widget child,
   }) {
-    _isOpenWithSubmenuOpen = true;
-    _isPointerInOpenWithSubmenu = false;
-    _openWithSubmenuOpenTimer = null;
-    _cancelAppSubmenuClose();
-    _openWithSubmenuEntry?.remove();
     final overlay = Overlay.of(context, rootOverlay: true);
     final popupTheme = PopupMenuTheme.of(context);
     final menuColor = popupTheme.color ?? _colors(context).panel;
@@ -822,7 +787,7 @@ extension _HomePageActions on _SharedHomePageState {
         popupTheme.shape ??
         RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
 
-    _openWithSubmenuEntry = OverlayEntry(
+    final entry = OverlayEntry(
       builder: (overlayContext) {
         return Stack(
           children: [
@@ -830,7 +795,7 @@ extension _HomePageActions on _SharedHomePageState {
               child: Listener(
                 behavior: HitTestBehavior.translucent,
                 onPointerDown: (_) {
-                  _removeAppSubmenu(closePrimary: true);
+                  _dismissContextMenuFlyout(popPrimaryMenu: true);
                 },
               ),
             ),
@@ -839,12 +804,14 @@ extension _HomePageActions on _SharedHomePageState {
               top: globalPosition.dy,
               child: MouseRegion(
                 onEnter: (_) {
-                  _isPointerInOpenWithSubmenu = true;
-                  _cancelAppSubmenuClose();
+                  _contextMenuFlyout.pointerInOverlay = true;
+                  _contextMenuFlyout.cancelScheduledClose();
                 },
                 onExit: (_) {
-                  _isPointerInOpenWithSubmenu = false;
-                  _scheduleAppSubmenuClose();
+                  _contextMenuFlyout.pointerInOverlay = false;
+                  _contextMenuFlyout.scheduleCloseIfIdle(
+                    () => _dismissContextMenuFlyout(popPrimaryMenu: false),
+                  );
                 },
                 child: Material(
                   color: Colors.transparent,
@@ -879,7 +846,8 @@ extension _HomePageActions on _SharedHomePageState {
         );
       },
     );
-    overlay.insert(_openWithSubmenuEntry!);
+    _contextMenuFlyout.mountOverlay(entry);
+    overlay.insert(entry);
   }
 
   Widget _buildOpenWithAppItem({
@@ -908,7 +876,7 @@ extension _HomePageActions on _SharedHomePageState {
       height: _menuItemHeight,
       hoverColor: colors.hover.withAlpha(26),
       onTap: () async {
-        _removeAppSubmenu(closePrimary: true);
+        _dismissContextMenuFlyout(popPrimaryMenu: true);
         final ok = await FileOpenService.openWith(
           path: path,
           appPath: app.path,
@@ -1231,7 +1199,12 @@ extension _HomePageActions on _SharedHomePageState {
         if (!isMultiSelection && !entry.isDirectory)
           _menuItem('open', t.open, shortcut: _platformShortcut('Enter')),
         if (!isMultiSelection && !entry.isDirectory)
-          _buildOpenWithMenuItem(path: entry.path, label: t.openWith),
+          Platform.isWindows
+              ? _menuItem('openWith', t.chooseOpenWith)
+              : _buildOpenWithMenuItem(
+                  path: entry.path,
+                  label: t.openWith,
+                ),
         if (selectedEntries.isNotEmpty &&
             (isMultiSelection || !entry.isDirectory))
           _buildOpenInFileManagerMenuItem(label: t.openInFileManager),
@@ -1261,7 +1234,7 @@ extension _HomePageActions on _SharedHomePageState {
         if (!isMultiSelection) _menuItem('property', t.property),
       ],
     );
-    _entryContextMenuOpening = false;
+    _finishContextMenuSession();
 
     if (action == null) {
       return;
@@ -1285,13 +1258,18 @@ extension _HomePageActions on _SharedHomePageState {
         _openPreviewForSelection();
         break;
       case 'openWith':
-        _cancelAppSubmenuOpen();
-        await _showOpenWithSubmenu(
-          anchorOrigin: details.globalPosition,
-          anchorWidth: 0,
-          path: entry.path,
-          requestId: _openWithSubmenuRequestId,
-        );
+        if (Platform.isWindows) {
+          final ok = await FileOpenService.showOpenWithSystemPicker(entry.path);
+          if (!ok && mounted) {
+            _showSnack(widget.text.openWithFailed);
+          }
+        } else {
+          await _showOpenWithSubmenu(
+            anchorOrigin: details.globalPosition,
+            anchorWidth: 0,
+            path: entry.path,
+          );
+        }
         break;
       case '_openWithDisabled':
       case '_dismissPrimaryAfterSubmenuOutsideTap':
@@ -1367,7 +1345,7 @@ extension _HomePageActions on _SharedHomePageState {
         _menuItem('property', t.property),
       ],
     );
-    _entryContextMenuOpening = false;
+    _finishContextMenuSession();
 
     if (action == 'newFolder') {
       await _createFolder();
