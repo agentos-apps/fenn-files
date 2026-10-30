@@ -66,6 +66,11 @@ class FileOpenService {
 
     if (Platform.isWindows) {
       try {
+        if (Directory(path).existsSync()) {
+          final absolutePath = Directory(path).absolute.path;
+          await Process.run('explorer.exe', <String>[absolutePath]);
+          return true;
+        }
         final result = await Process.run('cmd', <String>[
           '/c',
           'start',
@@ -410,14 +415,47 @@ end tell
     if (!Platform.isWindows) {
       return false;
     }
-    if (!File(path).existsSync() && !Directory(path).existsSync()) {
+    final absolutePath = _absoluteExistingPath(path);
+    if (absolutePath == null) {
       return false;
     }
+
     try {
       final ok = await _channel.invokeMethod<bool>('showOpenWithSystemPicker', {
-        'path': path,
+        'path': absolutePath,
       });
-      return ok ?? false;
+      if (ok == true) {
+        return true;
+      }
+    } catch (_) {}
+
+    return _showOpenWithViaRundll32(absolutePath);
+  }
+
+  static String? _absoluteExistingPath(String path) {
+    final file = File(path);
+    if (file.existsSync()) {
+      return file.absolute.path;
+    }
+    final directory = Directory(path);
+    if (directory.existsSync()) {
+      return directory.absolute.path;
+    }
+    return null;
+  }
+
+  static Future<bool> _showOpenWithViaRundll32(String absolutePath) async {
+    try {
+      final result = await Process.run(
+        'cmd.exe',
+        <String>[
+          '/c',
+          'rundll32.exe',
+          'shell32.dll,OpenAs_RunDLL',
+          absolutePath,
+        ],
+      );
+      return result.exitCode == 0;
     } catch (_) {
       return false;
     }

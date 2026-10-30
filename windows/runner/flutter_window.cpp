@@ -47,7 +47,7 @@ void FlutterWindow::RegisterFileOpenChannel() {
           flutter_controller_->engine()->messenger(), "fenn_files/file_open",
           &flutter::StandardMethodCodec::GetInstance());
 
-  RegisterFileOpenWindowsHandler(file_open_channel_.get());
+  RegisterFileOpenWindowsHandler(file_open_channel_.get(), GetHandle());
 }
 
 void FlutterWindow::OnDestroy() {
