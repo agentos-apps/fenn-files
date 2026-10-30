@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import '../models/enums.dart';
 import '../models/explorer_tab.dart';
@@ -89,15 +90,39 @@ class ExplorerState extends ChangeNotifier {
   bool get isFolderTab => activeTab.kind == ExplorerTabKind.folder;
 
   String folderName(String path) {
-    final normalized = path.replaceAll('\\\\', '/');
-    final parts = normalized
-        .split('/')
-        .where((part) => part.isNotEmpty)
-        .toList();
-    if (parts.isEmpty) {
+    if (path.isEmpty) {
       return path;
     }
-    return parts.last;
+    final context = _pathContextFor(path);
+    var trimmed = path;
+    final separator = context.separator;
+    while (trimmed.endsWith(separator)) {
+      trimmed = trimmed.substring(0, trimmed.length - separator.length);
+    }
+    if (trimmed.isEmpty) {
+      return path;
+    }
+    final base = context.basename(trimmed);
+    if (base.isNotEmpty) {
+      return base;
+    }
+    if (context.style == p.Style.windows &&
+        trimmed.length >= 2 &&
+        trimmed[1] == ':') {
+      return trimmed.substring(0, 2);
+    }
+    return trimmed;
+  }
+
+  p.Context _pathContextFor(String path) {
+    if (Platform.isWindows) {
+      return p.context;
+    }
+    if (RegExp(r'^[A-Za-z]:[/\\]').hasMatch(path) ||
+        RegExp(r'^[A-Za-z]:$').hasMatch(path)) {
+      return p.Context(style: p.Style.windows);
+    }
+    return p.context;
   }
 
   Future<void> loadEntriesForActiveTab() async {
@@ -1029,7 +1054,7 @@ class ExplorerState extends ChangeNotifier {
           continue;
         }
         final root = '$drive\\';
-        if (Directory(root).existsSync()) {
+        if (_directoryExistsSync(root)) {
           results.add(root);
         }
       }
@@ -1039,8 +1064,17 @@ class ExplorerState extends ChangeNotifier {
     return const <String>[];
   }
 
+  bool _directoryExistsSync(String path) {
+    try {
+      return Directory(path).existsSync();
+    } on FileSystemException {
+      // Unready drive letters (empty CD-ROM, disconnected share) throw on Windows.
+      return false;
+    }
+  }
+
   Future<bool> ejectVolume(String path) async {
-    if (!Directory(path).existsSync()) {
+    if (!_directoryExistsSync(path)) {
       return false;
     }
     try {
