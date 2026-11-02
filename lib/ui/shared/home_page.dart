@@ -25,6 +25,7 @@ import '../../services/file_metadata_service.dart';
 import '../../services/file_icon_service.dart';
 import '../../services/ico_preview_service.dart';
 import '../../services/pdf_preview_service.dart';
+import '../../services/windows_pty_working_directory.dart';
 import '../../state/explorer_state.dart';
 import 'theme/blue_biz_colors.dart';
 import 'widgets/agent_chat_panel.dart';
@@ -290,6 +291,8 @@ class _SharedHomePageState extends State<SharedHomePage> {
   bool _gridSelectionWithModifier = false;
   int _activeTerminalTabIndex = 0;
   bool _isTerminalPanelOpen = false;
+  /// 为 true 时文件区快捷键/type-ahead 不拦截按键，交给底部终端。
+  bool _terminalKeyboardCapture = false;
   final ValueNotifier<bool> _folderViewScrolling = ValueNotifier<bool>(false);
   double? _leftPaneWidthOverride;
   double? _rightPaneWidthOverride;

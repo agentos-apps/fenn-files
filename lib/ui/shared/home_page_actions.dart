@@ -287,7 +287,7 @@ extension _HomePageActions on _SharedHomePageState {
 
   Future<void> _openCurrentFolderInFileManager() async {
     final currentPath = widget.state.activeTab.currentPath;
-    final ok = await FileOpenService.open(currentPath);
+    final ok = await FileOpenService.revealInFileManager(<String>[currentPath]);
     if (!ok && mounted) {
       _showSnack(widget.text.openInFileManagerFailed);
     }
@@ -295,14 +295,6 @@ extension _HomePageActions on _SharedHomePageState {
 
   Future<void> _revealEntriesInFileManager(List<FsEntry> entries) async {
     if (entries.isEmpty) {
-      return;
-    }
-
-    if (entries.length == 1 && entries.first.isDirectory) {
-      final ok = await FileOpenService.open(entries.first.path);
-      if (!ok && mounted) {
-        _showSnack(widget.text.openInFileManagerFailed);
-      }
       return;
     }
 
@@ -1196,6 +1188,10 @@ extension _HomePageActions on _SharedHomePageState {
           ),
         if (!isMultiSelection && entry.isDirectory)
           _buildOpenInFileManagerMenuItem(label: t.openInFileManager),
+        if (!isMultiSelection && entry.isDirectory)
+          const PopupMenuDivider(height: 8),
+        if (!isMultiSelection && entry.isDirectory)
+          _buildOpenInTerminalMenuItem(label: t.openInTerminal),
         if (!isMultiSelection && !entry.isDirectory)
           _menuItem('open', t.open, shortcut: _platformShortcut('Enter')),
         if (!isMultiSelection && !entry.isDirectory)
@@ -1252,6 +1248,11 @@ extension _HomePageActions on _SharedHomePageState {
           await _openSelectedEntriesInFileManager(selectedEntries);
         } else {
           await _openEntryInFileManager(entry);
+        }
+        break;
+      case 'openInTerminal':
+        if (entry.isDirectory) {
+          await _openEmbeddedTerminal(workingDirectory: entry.path);
         }
         break;
       case 'preview':
@@ -1931,6 +1932,12 @@ extension _HomePageActions on _SharedHomePageState {
       return KeyEventResult.handled;
     }
     if (_isEditingText()) {
+      return KeyEventResult.ignored;
+    }
+
+    if (_isTerminalPanelOpen &&
+        _terminalKeyboardCapture &&
+        _terminalSessions.isNotEmpty) {
       return KeyEventResult.ignored;
     }
 

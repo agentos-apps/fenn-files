@@ -82,6 +82,13 @@ extension _HomePageTerminalPanel on _SharedHomePageState {
       _terminalSessions.add(session);
       _activeTerminalTabIndex = _terminalSessions.length - 1;
       _isTerminalPanelOpen = true;
+      _terminalKeyboardCapture = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _terminalSessions.isEmpty) {
+        return;
+      }
+      _focusTerminal(_terminalSessions[_activeTerminalTabIndex]);
     });
   }
 
@@ -92,6 +99,13 @@ extension _HomePageTerminalPanel on _SharedHomePageState {
     _update(() {
       _activeTerminalTabIndex = index;
       _isTerminalPanelOpen = true;
+      _terminalKeyboardCapture = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || index >= _terminalSessions.length) {
+        return;
+      }
+      _focusTerminal(_terminalSessions[index]);
     });
   }
 
@@ -137,6 +151,7 @@ extension _HomePageTerminalPanel on _SharedHomePageState {
       _disposeTerminalSessions();
       _activeTerminalTabIndex = 0;
       _isTerminalPanelOpen = false;
+      _terminalKeyboardCapture = false;
     });
   }
 
@@ -175,6 +190,7 @@ extension _HomePageTerminalPanel on _SharedHomePageState {
       if (_terminalSessions.isEmpty) {
         _activeTerminalTabIndex = 0;
         _isTerminalPanelOpen = false;
+        _terminalKeyboardCapture = false;
         return;
       }
       if (_activeTerminalTabIndex >= _terminalSessions.length) {
@@ -313,8 +329,17 @@ extension _HomePageTerminalPanel on _SharedHomePageState {
   }
 
   void _focusTerminal(_EmbeddedTerminalSession session) {
+    _terminalKeyboardCapture = true;
+    if (_keyboardFocusNode.hasFocus) {
+      _keyboardFocusNode.unfocus();
+    }
+    session.focusNode.requestFocus();
     final state = session.terminalViewKey.currentState;
     if (state == null) {
+      return;
+    }
+    if (Platform.isWindows) {
+      state.requestKeyboard();
       return;
     }
     if (!state.hasInputConnection) {
@@ -631,10 +656,12 @@ extension _HomePageTerminalPanel on _SharedHomePageState {
                                     key: session.terminalViewKey,
                                     controller: session.controller,
                                     scrollController: session.scrollController,
+                                    focusNode: session.focusNode,
                                     autofocus: identical(
                                       session,
                                       activeSession,
                                     ),
+                                    hardwareKeyboardOnly: Platform.isWindows,
                                     backgroundOpacity: 0,
                                     theme: _terminalTheme(colors),
                                     padding: const EdgeInsets.fromLTRB(
@@ -810,6 +837,7 @@ class _EmbeddedTerminalSession {
   final String Function(String message) errorMessageBuilder;
   final Terminal terminal;
   final TerminalController controller;
+  final FocusNode focusNode = FocusNode(debugLabel: 'embeddedTerminal');
   final GlobalKey<TerminalViewState> terminalViewKey =
       GlobalKey<TerminalViewState>();
   final ScrollController scrollController = ScrollController();
@@ -831,12 +859,13 @@ class _EmbeddedTerminalSession {
 
     try {
       final environment = await _buildEnvironment();
+      final launchPlan = await planWindowsPtyLaunch(workingDirectory);
       _pty = Pty.start(
         _defaultShell(),
         columns: terminal.viewWidth,
         rows: terminal.viewHeight,
         environment: environment,
-        workingDirectory: workingDirectory,
+        workingDirectory: launchPlan.workingDirectory,
       );
       _outputSubscription = _pty!.output
           .cast<List<int>>()
@@ -851,6 +880,10 @@ class _EmbeddedTerminalSession {
       _pty!.exitCode.then((code) {
         terminal.write('\r\n[${exitMessageBuilder(code)}]\r\n');
       });
+      final startupScript = launchPlan.startupScript;
+      if (startupScript != null && startupScript.isNotEmpty) {
+        unawaited(_prefillCommand(startupScript));
+      }
       final command = initialCommand;
       if (command != null && command.isNotEmpty) {
         unawaited(_prefillCommand(command));
@@ -864,6 +897,7 @@ class _EmbeddedTerminalSession {
     autoScrollTimer?.cancel();
     _outputSubscription?.cancel();
     _pty?.kill();
+    focusNode.dispose();
     scrollController.dispose();
     controller.dispose();
   }

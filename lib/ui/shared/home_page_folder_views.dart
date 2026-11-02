@@ -32,7 +32,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
 
     return Focus(
       focusNode: _keyboardFocusNode,
-      autofocus: true,
+      autofocus: !_isTerminalPanelOpen,
       canRequestFocus: true,
       onKeyEvent: (node, event) => _handleKeyboardEvent(event, entries),
       child: GestureDetector(
@@ -41,10 +41,12 @@ extension _HomePageFolderViews on _SharedHomePageState {
           if (_renamingEntryPath != null) {
             return;
           }
+          _terminalKeyboardCapture = false;
           _resyncKeyboardStateSafely();
           _keyboardFocusNode.requestFocus();
         },
         onSecondaryTapDown: (details) {
+          _terminalKeyboardCapture = false;
           _resyncKeyboardStateSafely();
           _keyboardFocusNode.requestFocus();
           _showBlankContextMenu(details);
@@ -323,6 +325,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
                               return;
                             }
                             _resyncKeyboardStateSafely();
+                            _terminalKeyboardCapture = false;
                             _keyboardFocusNode.requestFocus();
                             _handleEntryTap(entry, sortedEntries);
                           },
@@ -490,6 +493,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
               return;
             }
             _resyncKeyboardStateSafely();
+            _terminalKeyboardCapture = false;
             _keyboardFocusNode.requestFocus();
             _gridSelectionStartLocal = event.localPosition;
             _gridSelectionRectLocal = Rect.fromPoints(
@@ -573,6 +577,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
                         return;
                       }
                       _resyncKeyboardStateSafely();
+                      _terminalKeyboardCapture = false;
                       _keyboardFocusNode.requestFocus();
                       _handleEntryTap(entry, entries);
                     },

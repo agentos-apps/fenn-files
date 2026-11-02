@@ -49,12 +49,6 @@ bool RevealViaExplorerSelect(const std::wstring& full_path) {
   return reinterpret_cast<INT_PTR>(result) > 32;
 }
 
-bool RevealFolderInExplorer(const std::wstring& folder_path) {
-  const HINSTANCE result = ShellExecuteW(
-      nullptr, L"open", folder_path.c_str(), nullptr, nullptr, SW_SHOW);
-  return reinterpret_cast<INT_PTR>(result) > 32;
-}
-
 HWND OwnerHwnd() {
   if (g_owner_hwnd != nullptr && IsWindow(g_owner_hwnd)) {
     return g_owner_hwnd;
@@ -150,14 +144,6 @@ bool RevealItemsInExplorer(const std::vector<std::wstring>& item_paths) {
       return false;
     }
     normalized_paths.push_back(normalized);
-  }
-
-  if (normalized_paths.size() == 1) {
-    const DWORD attrs = GetFileAttributesW(normalized_paths.front().c_str());
-    if (attrs != INVALID_FILE_ATTRIBUTES &&
-        (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
-      return RevealFolderInExplorer(normalized_paths.front());
-    }
   }
 
   const auto last_separator =
