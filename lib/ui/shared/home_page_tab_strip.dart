@@ -185,12 +185,15 @@ extension _HomePageTabStrip on _SharedHomePageState {
   Widget _buildVerticalResizer({
     required ValueChanged<double> onDrag,
     required BlueBizColors colors,
+    VoidCallback? onDragEnd,
   }) {
     return MouseRegion(
       cursor: SystemMouseCursors.resizeColumn,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onHorizontalDragUpdate: (details) => onDrag(details.delta.dx),
+        onHorizontalDragEnd: (_) => onDragEnd?.call(),
+        onHorizontalDragCancel: () => onDragEnd?.call(),
         child: Container(width: 1, color: colors.divider.withAlpha(160)),
       ),
     );
@@ -199,12 +202,15 @@ extension _HomePageTabStrip on _SharedHomePageState {
   Widget _buildHorizontalResizer({
     required ValueChanged<double> onDrag,
     required BlueBizColors colors,
+    VoidCallback? onDragEnd,
   }) {
     return MouseRegion(
       cursor: SystemMouseCursors.resizeRow,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onVerticalDragUpdate: (details) => onDrag(details.delta.dy),
+        onVerticalDragEnd: (_) => onDragEnd?.call(),
+        onVerticalDragCancel: () => onDragEnd?.call(),
         child: Container(height: 1, color: colors.divider.withAlpha(160)),
       ),
     );

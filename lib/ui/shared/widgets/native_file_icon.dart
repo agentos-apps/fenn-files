@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -40,6 +41,8 @@ class _NativeFileIconState extends State<NativeFileIcon> {
 
   Uint8List? _bytes;
   int _requestId = 0;
+  int _loadedChannelPixelSize = 0;
+  Timer? _resolutionReloadTimer;
 
   bool get _shouldShowImageThumbnail {
     if (widget.entry.isDirectory) {
@@ -53,14 +56,57 @@ class _NativeFileIconState extends State<NativeFileIcon> {
     return _imageExtensions.contains(extension);
   }
 
-  @override
-  void initState() {
-    super.initState();
-    _bytes = FileIconService.cachedIconBytesForPath(
+  int _channelPixelSize(BuildContext context) {
+    return FileIconService.channelIconPixelSize(
+      logicalSize: widget.size,
+      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+    );
+  }
+
+  void _syncFromCache(BuildContext context) {
+    final cached = FileIconService.cachedIconBytesForPath(
       widget.entry.path,
       size: widget.size,
+      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
     );
-    _loadIcon();
+    if (cached != null && cached.isNotEmpty) {
+      _bytes = cached;
+    }
+  }
+
+  void _scheduleResolutionReload(BuildContext context) {
+    _resolutionReloadTimer?.cancel();
+    _resolutionReloadTimer = Timer(const Duration(milliseconds: 280), () {
+      if (!mounted) {
+        return;
+      }
+      _syncFromCache(context);
+      _loadIcon(context, force: _bytes == null || _bytes!.isEmpty);
+    });
+  }
+
+  @override
+  void dispose() {
+    _resolutionReloadTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final channelPixelSize = _channelPixelSize(context);
+    if (_loadedChannelPixelSize == 0) {
+      _loadedChannelPixelSize = channelPixelSize;
+      _syncFromCache(context);
+      _loadIcon(context);
+      return;
+    }
+    if (channelPixelSize == _loadedChannelPixelSize) {
+      return;
+    }
+    _loadedChannelPixelSize = channelPixelSize;
+    _syncFromCache(context);
+    _scheduleResolutionReload(context);
   }
 
   @override
@@ -76,28 +122,27 @@ class _NativeFileIconState extends State<NativeFileIcon> {
     }
     if (pathChanged) {
       _requestId += 1;
-      _bytes = FileIconService.cachedIconBytesForPath(
-        widget.entry.path,
-        size: widget.size,
-      );
+      _syncFromCache(context);
     }
-    _loadIcon();
+    _loadIcon(context);
   }
 
-  void _loadIcon() {
+  void _loadIcon(BuildContext context, {bool force = false}) {
     if (_shouldShowImageThumbnail) {
       return;
     }
-    if (_bytes != null && _bytes!.isNotEmpty) {
+    if (!force && _bytes != null && _bytes!.isNotEmpty) {
       return;
     }
     if (widget.preferFastRendering) {
       return;
     }
     final requestId = ++_requestId;
-    final path = widget.entry.path;
-    final size = widget.size;
-    FileIconService.iconBytesForPath(path, size: size).then((bytes) {
+    FileIconService.iconBytesForPath(
+      widget.entry.path,
+      size: widget.size,
+      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+    ).then((bytes) {
       if (!mounted || requestId != _requestId) {
         return;
       }
@@ -112,10 +157,14 @@ class _NativeFileIconState extends State<NativeFileIcon> {
 
   @override
   Widget build(BuildContext context) {
-    if (_shouldShowImageThumbnail) {
-      return _buildImageThumbnail(context);
-    }
+    return RepaintBoundary(
+      child: _shouldShowImageThumbnail
+          ? _buildImageThumbnail(context)
+          : _buildIconBody(context),
+    );
+  }
 
+  Widget _buildIconBody(BuildContext context) {
     final bytes = _bytes;
     if (bytes != null && bytes.isNotEmpty) {
       return _buildMemoryIcon(bytes);
@@ -156,12 +205,13 @@ class _NativeFileIconState extends State<NativeFileIcon> {
   }
 
   Widget _buildMemoryIcon(Uint8List bytes) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     return Image.memory(
       bytes,
       width: widget.size,
       height: widget.size,
       fit: BoxFit.contain,
-      filterQuality: FilterQuality.low,
+      filterQuality: dpr > 1.01 ? FilterQuality.medium : FilterQuality.low,
       gaplessPlayback: true,
     );
   }

@@ -71,6 +71,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     else {
       return nil
     }
+    context.clear(CGRect(x: 0, y: 0, width: pixels, height: pixels))
     context.interpolationQuality = .medium
     context.draw(source, in: CGRect(x: 0, y: 0, width: pixels, height: pixels))
     guard let scaled = context.makeImage() else {

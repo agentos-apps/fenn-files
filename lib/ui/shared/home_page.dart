@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_pty/flutter_pty.dart';
 import 'package:flutter_highlight/flutter_highlight.dart';
@@ -289,7 +290,9 @@ class _SharedHomePageState extends State<SharedHomePage> {
   bool _gridSelectionWithModifier = false;
   int _activeTerminalTabIndex = 0;
   bool _isTerminalPanelOpen = false;
-  bool _isFolderViewScrolling = false;
+  final ValueNotifier<bool> _folderViewScrolling = ValueNotifier<bool>(false);
+  double? _leftPaneWidthOverride;
+  double? _rightPaneWidthOverride;
 
   Color _rowBackgroundColor(BlueBizColors colors, String path) {
     if (_selectedEntryPaths.contains(path)) {
@@ -625,6 +628,7 @@ class _SharedHomePageState extends State<SharedHomePage> {
     _typeAheadClearTimer?.cancel();
     _pendingInlineRenameTimer?.cancel();
     _folderScrollSettledTimer?.cancel();
+    _folderViewScrolling.dispose();
     _disposePreviewMediaController();
     _disposeTerminalSessions();
     _listScrollController.removeListener(_handleFolderScrollActivity);
@@ -642,18 +646,14 @@ class _SharedHomePageState extends State<SharedHomePage> {
 
   void _handleFolderScrollActivity() {
     _folderScrollSettledTimer?.cancel();
-    if (!_isFolderViewScrolling && mounted) {
-      setState(() {
-        _isFolderViewScrolling = true;
-      });
+    if (!_folderViewScrolling.value) {
+      _folderViewScrolling.value = true;
     }
-    _folderScrollSettledTimer = Timer(const Duration(milliseconds: 140), () {
-      if (!mounted || !_isFolderViewScrolling) {
+    _folderScrollSettledTimer = Timer(const Duration(milliseconds: 200), () {
+      if (!mounted) {
         return;
       }
-      setState(() {
-        _isFolderViewScrolling = false;
-      });
+      _folderViewScrolling.value = false;
     });
   }
 
@@ -799,17 +799,34 @@ class _SharedHomePageState extends State<SharedHomePage> {
                             children: [
                               if (_isLeftSidebarOpen)
                                 SizedBox(
-                                  width: state.leftPaneWidth,
+                                  width:
+                                      _leftPaneWidthOverride ??
+                                      state.leftPaneWidth,
                                   child: _buildQuickAccess(colors),
                                 ),
                               if (_isLeftSidebarOpen)
                                 _buildVerticalResizer(
                                   onDrag: (delta) {
-                                    final next = (state.leftPaneWidth + delta)
-                                        .clamp(180.0, 380.0)
-                                        .toDouble();
-                                    state.setLeftPaneWidth(next);
-                                    widget.onLeftPaneWidthChanged(next);
+                                    final next =
+                                        ((_leftPaneWidthOverride ??
+                                                    state.leftPaneWidth) +
+                                                delta)
+                                            .clamp(180.0, 380.0)
+                                            .toDouble();
+                                    _update(() {
+                                      _leftPaneWidthOverride = next;
+                                    });
+                                  },
+                                  onDragEnd: () {
+                                    final width = _leftPaneWidthOverride;
+                                    if (width == null) {
+                                      return;
+                                    }
+                                    state.setLeftPaneWidth(width);
+                                    widget.onLeftPaneWidthChanged(width);
+                                    _update(() {
+                                      _leftPaneWidthOverride = null;
+                                    });
                                   },
                                   colors: colors,
                                 ),
@@ -819,17 +836,34 @@ class _SharedHomePageState extends State<SharedHomePage> {
                               if (state.isRightPanelOpen)
                                 _buildVerticalResizer(
                                   onDrag: (delta) {
-                                    final next = (state.rightPaneWidth - delta)
+                                    final base =
+                                        _rightPaneWidthOverride ??
+                                        state.rightPaneWidth;
+                                    final next = (base - delta)
                                         .clamp(220.0, 500.0)
                                         .toDouble();
-                                    state.setRightPaneWidth(next);
-                                    widget.onRightPaneWidthChanged(next);
+                                    _update(() {
+                                      _rightPaneWidthOverride = next;
+                                    });
+                                  },
+                                  onDragEnd: () {
+                                    final width = _rightPaneWidthOverride;
+                                    if (width == null) {
+                                      return;
+                                    }
+                                    state.setRightPaneWidth(width);
+                                    widget.onRightPaneWidthChanged(width);
+                                    _update(() {
+                                      _rightPaneWidthOverride = null;
+                                    });
                                   },
                                   colors: colors,
                                 ),
                               if (state.isRightPanelOpen)
                                 SizedBox(
-                                  width: state.rightPaneWidth,
+                                  width:
+                                      _rightPaneWidthOverride ??
+                                      state.rightPaneWidth,
                                   child: _buildRightPanel(colors, entries),
                                 ),
                             ],

@@ -121,9 +121,11 @@ extension _HomePageFolderViews on _SharedHomePageState {
 
   Widget _buildListView(BlueBizColors colors, List<FsEntry> entries) {
     final sortedEntries = _sortedEntriesForList(entries);
-    final preferFastIcon = _isFolderViewScrolling;
-    return LayoutBuilder(
-      builder: (context, constraints) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: _folderViewScrolling,
+      builder: (context, preferFastIcon, _) {
+        return LayoutBuilder(
+          builder: (context, constraints) {
         final tableWidth = constraints.maxWidth - 24;
         final separatorsTotal = _listHeaderSeparatorWidth * 3;
         final columnsTotalWidth = (tableWidth - separatorsTotal - 2).clamp(
@@ -244,6 +246,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
             Expanded(
               child: ListView.builder(
                 controller: _listScrollController,
+                scrollCacheExtent: const ScrollCacheExtent.pixels(280),
                 itemExtent: 35,
                 itemCount: sortedEntries.length,
                 itemBuilder: (context, index) {
@@ -360,6 +363,8 @@ extension _HomePageFolderViews on _SharedHomePageState {
         );
       },
     );
+      },
+    );
   }
 
   Widget _buildListRowContent({
@@ -464,9 +469,11 @@ extension _HomePageFolderViews on _SharedHomePageState {
   }
 
   Widget _buildGridView(BlueBizColors colors, List<FsEntry> entries) {
-    final preferFastIcon = _isFolderViewScrolling;
-    return LayoutBuilder(
-      builder: (context, constraints) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: _folderViewScrolling,
+      builder: (context, preferFastIcon, _) {
+        return LayoutBuilder(
+          builder: (context, constraints) {
         _gridViewportWidth = constraints.maxWidth;
         return Listener(
           behavior: HitTestBehavior.translucent,
@@ -521,6 +528,11 @@ extension _HomePageFolderViews on _SharedHomePageState {
                 }
               }
             }
+            if (nextRect == _gridSelectionRectLocal &&
+                _selectedEntryPaths.length == nextSelection.length &&
+                _selectedEntryPaths.containsAll(nextSelection)) {
+              return;
+            }
             _update(() {
               _gridSelectionRectLocal = nextRect;
               _selectedEntryPaths
@@ -540,7 +552,7 @@ extension _HomePageFolderViews on _SharedHomePageState {
             children: [
               GridView.builder(
                 controller: _gridScrollController,
-                padding: EdgeInsets.all(_gridPadding),
+                scrollCacheExtent: const ScrollCacheExtent.pixels(320),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: _gridCrossAxisCount,
                   childAspectRatio: _gridChildAspectRatio,
@@ -673,6 +685,8 @@ extension _HomePageFolderViews on _SharedHomePageState {
             ],
           ),
         );
+      },
+    );
       },
     );
   }

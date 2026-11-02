@@ -4,6 +4,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "file_open_windows.h"
+#include "file_icons_windows.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -27,6 +28,7 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   RegisterFileOpenChannel();
+  RegisterFileIconsChannel();
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -50,6 +52,15 @@ void FlutterWindow::RegisterFileOpenChannel() {
   RegisterFileOpenWindowsHandler(file_open_channel_.get(), GetHandle());
 }
 
+void FlutterWindow::RegisterFileIconsChannel() {
+  file_icons_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "fenn_files/file_icons",
+          &flutter::StandardMethodCodec::GetInstance());
+
+  RegisterFileIconsWindowsHandler(file_icons_channel_.get(), GetHandle());
+}
+
 void FlutterWindow::OnDestroy() {
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -62,6 +73,10 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (auto icons_result = FileIconsWindowsHandleMessage(message, lparam)) {
+    return *icons_result;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =
