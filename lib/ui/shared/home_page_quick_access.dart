@@ -248,48 +248,57 @@ extension _HomePageQuickAccess on _SharedHomePageState {
                     color: dragHover ? colors.hover.withAlpha(40) : null,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: ListTile(
-                    dense: true,
-                    minLeadingWidth: 18,
-                    leading: Icon(
-                      leadingIcon,
-                      size: 16,
-                      color: isDefault
-                          ? colors.accent
-                          : (selected ? colors.accent : colors.subtleText),
-                    ),
-                    title: Text(
-                      state.folderName(path),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: selected
-                            ? colors.highlightText
-                            : colors.normalText,
-                        fontWeight: FontWeight.w400,
+                  // ListTile paints its selected color and ink splashes on the
+                  // nearest Material. Without this transparent Material the
+                  // colored sidebar container above would hide them (and make
+                  // Flutter report "ListTile background color or ink splashes
+                  // may be invisible"), while the DecoratedBox's drag-hover
+                  // color stays visible underneath.
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: ListTile(
+                      dense: true,
+                      minLeadingWidth: 18,
+                      leading: Icon(
+                        leadingIcon,
+                        size: 16,
+                        color: isDefault
+                            ? colors.accent
+                            : (selected ? colors.accent : colors.subtleText),
                       ),
+                      title: Text(
+                        state.folderName(path),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: selected
+                              ? colors.highlightText
+                              : colors.normalText,
+                          fontWeight: FontWeight.w400,
+                        ),
+                      ),
+                      trailing: trailingBuilder != null
+                          ? trailingBuilder(path, isDefault)
+                          : (isDefault
+                                ? Icon(
+                                    CupertinoIcons.star_fill,
+                                    size: 12,
+                                    color: colors.accent,
+                                  )
+                                : null),
+                      selected: selected,
+                      selectedTileColor: colors.hover,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      onTap: () async {
+                        final ok = await state.openFolderInCurrentTab(path);
+                        if (!ok) {
+                          _showSnack(widget.text.invalidPath);
+                        }
+                      },
                     ),
-                    trailing: trailingBuilder != null
-                        ? trailingBuilder(path, isDefault)
-                        : (isDefault
-                              ? Icon(
-                                  CupertinoIcons.star_fill,
-                                  size: 12,
-                                  color: colors.accent,
-                                )
-                              : null),
-                    selected: selected,
-                    selectedTileColor: colors.hover,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    onTap: () async {
-                      final ok = await state.openFolderInCurrentTab(path);
-                      if (!ok) {
-                        _showSnack(widget.text.invalidPath);
-                      }
-                    },
                   ),
                 ),
               );
