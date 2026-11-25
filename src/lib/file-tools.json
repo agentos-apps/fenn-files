@@ -1,0 +1,1044 @@
+{
+  "opentool": "1.0.0",
+  "info": {
+    "title": "fenn-files tool",
+    "description": "Tool surface for fenn-files. Provides indexed file lookup.",
+    "version": "0.1.0"
+  },
+  "functions": [
+    {
+      "name": "pwd",
+      "description": "Get current working directory used by the tool.",
+      "parameters": [],
+      "return": {
+        "name": "PwdResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "cd",
+      "description": "Change current working directory used by the tool.",
+      "parameters": [
+        {
+          "name": "path",
+          "description": "Target directory path. Supports relative path and ~.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "return": {
+        "name": "CdResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "ls",
+      "description": "List entries under current directory or target directory.",
+      "parameters": [
+        {
+          "name": "path",
+          "description": "Optional target directory path. Default is current directory.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "show_hidden",
+          "description": "Whether to include hidden files.",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        },
+        {
+          "name": "max_entries",
+          "description": "Maximum entries returned. Default 200.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "all",
+          "description": "Whether to return full metadata for each entry, including size and mtime (UTC ISO-8601 modified time).",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        },
+        {
+          "name": "recursive",
+          "description": "Whether to recursively list subdirectories.",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        },
+        {
+          "name": "max_depth",
+          "description": "Maximum recursion depth when recursive is true. Default 4.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "sort_by",
+          "description": "Sort key: name, size, or time (mtime).",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "name",
+              "size",
+              "time"
+            ]
+          },
+          "required": false
+        },
+        {
+          "name": "sort_order",
+          "description": "Sort order: asc or desc.",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "asc",
+              "desc"
+            ]
+          },
+          "required": false
+        },
+        {
+          "name": "top_k",
+          "description": "Optional number of top results to return after sorting.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "absolute_path",
+          "description": "Whether to include absolute path in each entry. Default false.",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "LsResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "tree",
+      "description": "List directory tree entries from current directory or target directory.",
+      "parameters": [
+        {
+          "name": "path",
+          "description": "Optional target directory path. Default is current directory.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "show_hidden",
+          "description": "Whether to include hidden files.",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        },
+        {
+          "name": "max_depth",
+          "description": "Maximum recursion depth. Default 2.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "max_entries",
+          "description": "Maximum entries returned. Default 500.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "TreeResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "mkdir",
+      "description": "Create a directory.",
+      "parameters": [
+        {
+          "name": "path",
+          "description": "Directory path to create, absolute or relative to current directory.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "recursive",
+          "description": "Whether to create missing parent directories.",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        },
+        {
+          "name": "purpose",
+          "description": "Optional human-readable purpose shown in approval UI.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "MkdirResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "create_file",
+      "description": "Create an empty file. Use this instead of the terminal when the user asks to create a file.",
+      "parameters": [
+        {
+          "name": "path",
+          "description": "File path to create, absolute or relative to current directory.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "recursive",
+          "description": "Whether to create missing parent directories.",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        },
+        {
+          "name": "purpose",
+          "description": "Optional human-readable purpose shown in approval UI.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "CreateFileResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "read_file",
+      "description": "Read UTF-8 text content from a file. Returns truncated content when needed.",
+      "parameters": [
+        {
+          "name": "path",
+          "description": "File path to read, absolute or relative to current directory.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "offset",
+          "description": "Byte offset to start reading from. Default 0.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "max_bytes",
+          "description": "Maximum bytes to read. Default 65536.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "ReadFileResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "run_safe_command",
+      "description": "Run a non-interactive command with a restricted allowlist. Returns stdout/stderr once the process exits.",
+      "parameters": [
+        {
+          "name": "command",
+          "description": "Command enum name.",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "pwd",
+              "ls",
+              "tree",
+              "rg",
+              "cat",
+              "sed",
+              "head",
+              "tail",
+              "stat",
+              "file",
+              "which",
+              "realpath",
+              "dirname",
+              "basename",
+              "wc",
+              "mdls",
+              "du",
+              "find",
+              "xattr"
+            ]
+          },
+          "required": true
+        },
+        {
+          "name": "args",
+          "description": "Optional argument list. Pass each flag as a separate item (for example, use \"-s\", \"-h\" instead of \"-sh\").",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": false
+        },
+        {
+          "name": "cwd",
+          "description": "Optional working directory. Must be inside allowed roots.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "RunSafeCommandResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "pty_input",
+      "description": "Insert text into the currently active embedded terminal. This only types into the terminal and does not execute unless the input includes a newline.",
+      "parameters": [
+        {
+          "name": "input",
+          "description": "Text to send to the active terminal. Include \"\\n\" only if execution should happen.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "return": {
+        "name": "PtyInputResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "find",
+      "description": "Recursively find files or directories by filters.",
+      "parameters": [
+        {
+          "name": "path",
+          "description": "Optional root directory path. Default is current directory.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "name_contains",
+          "description": "Optional name substring filter.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "ext",
+          "description": "Optional extension filter without leading dot.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "is_directory",
+          "description": "Optional directory/file type filter.",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        },
+        {
+          "name": "show_hidden",
+          "description": "Whether to include hidden files and directories.",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        },
+        {
+          "name": "max_depth",
+          "description": "Maximum recursion depth. Default 4.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "max_entries",
+          "description": "Maximum entries returned. Default 200.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "absolute_path",
+          "description": "Whether to include absolute path in each entry. Default false.",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "FindResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "glob",
+      "description": "Recursively match files or directories by glob pattern such as **/*.md or src/*.dart.",
+      "parameters": [
+        {
+          "name": "pattern",
+          "description": "Glob pattern to match.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "path",
+          "description": "Optional root directory path. Default is current directory.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "show_hidden",
+          "description": "Whether to include hidden files and directories.",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        },
+        {
+          "name": "max_depth",
+          "description": "Maximum recursion depth. Default 8.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "max_entries",
+          "description": "Maximum entries returned. Default 200.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "absolute_path",
+          "description": "Whether to include absolute path in each entry. Default false.",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "GlobResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "file_stat",
+      "description": "Get metadata for a single file or directory. mtime is UTC ISO-8601 modified time.",
+      "parameters": [
+        {
+          "name": "path",
+          "description": "Target path, absolute or relative to current directory.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "return": {
+        "name": "FileStatResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "open_file",
+      "description": "Open a file or directory with the system default app.",
+      "parameters": [
+        {
+          "name": "path",
+          "description": "Target file or directory path, absolute or relative to current directory.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "purpose",
+          "description": "Optional human-readable purpose shown in approval UI.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "OpenFileResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "list_open_with_apps",
+      "description": "List apps that can open a file or directory, including the default app when available.",
+      "parameters": [
+        {
+          "name": "path",
+          "description": "Target file or directory path, absolute or relative to current directory.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "return": {
+        "name": "ListOpenWithAppsResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "open_with",
+      "description": "Open a file or directory with a specific app.",
+      "parameters": [
+        {
+          "name": "path",
+          "description": "Target file or directory path, absolute or relative to current directory.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "app_path",
+          "description": "Absolute path of the app executable or app bundle.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "purpose",
+          "description": "Optional human-readable purpose shown in approval UI.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "OpenWithResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "open_in_terminal",
+      "description": "Open a directory in the system Terminal app.",
+      "parameters": [
+        {
+          "name": "directory_path",
+          "description": "Target directory path, absolute or relative to current directory.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "purpose",
+          "description": "Optional human-readable purpose shown in approval UI.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "OpenInTerminalResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "cp",
+      "description": "Copy a file or directory into a target directory or target path.",
+      "parameters": [
+        {
+          "name": "source_path",
+          "description": "Source path, absolute or relative to current directory.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "destination_path",
+          "description": "Destination directory or full destination path, absolute or relative to current directory.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "purpose",
+          "description": "Optional human-readable purpose shown in approval UI.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "CopyResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "mv",
+      "description": "Move or rename a file or directory into a target directory or target path.",
+      "parameters": [
+        {
+          "name": "source_path",
+          "description": "Source path, absolute or relative to current directory.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "destination_path",
+          "description": "Destination directory or full destination path, absolute or relative to current directory.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "purpose",
+          "description": "Optional human-readable purpose shown in approval UI.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "MoveResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "rm",
+      "description": "Move a file or directory to trash. This is not permanent deletion.",
+      "parameters": [
+        {
+          "name": "path",
+          "description": "Target path, absolute or relative to current directory.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "purpose",
+          "description": "Optional human-readable purpose shown in approval UI.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "RemoveResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "cp_many",
+      "description": "Copy multiple files or directories to a target path.",
+      "parameters": [
+        {
+          "name": "source_paths",
+          "description": "Source paths to copy.",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "destination_path",
+          "description": "Destination directory or full destination path for a single source.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "purpose",
+          "description": "Optional human-readable purpose shown in approval UI.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "CopyManyResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "mv_many",
+      "description": "Move multiple files or directories to a target path.",
+      "parameters": [
+        {
+          "name": "source_paths",
+          "description": "Source paths to move.",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "destination_path",
+          "description": "Destination directory or full destination path for a single source.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "purpose",
+          "description": "Optional human-readable purpose shown in approval UI.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "MoveManyResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "rm_many",
+      "description": "Move multiple files or directories to trash. This is not permanent deletion.",
+      "parameters": [
+        {
+          "name": "paths",
+          "description": "Target paths to move to trash.",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "purpose",
+          "description": "Optional human-readable purpose shown in approval UI.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "RemoveManyResult",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "search_files_indexed",
+      "description": "Find immediate children of one folder using metadata filters. Fenn builds or updates its index on demand.",
+      "parameters": [
+        {
+          "name": "folder_path",
+          "description": "Absolute path of the folder to search. Use the current folder by default.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "name_contains",
+          "description": "Optional file name keyword.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "ext",
+          "description": "Optional extension filter, e.g. md, png, dart.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "is_directory",
+          "description": "Optional type filter.",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        },
+        {
+          "name": "min_size",
+          "description": "Optional minimum size in bytes.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "max_size",
+          "description": "Optional maximum size in bytes.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "modified_within_days",
+          "description": "For a relative date request, include files modified in the last N days.",
+          "schema": { "type": "integer", "minimum": 0 },
+          "required": false
+        },
+        {
+          "name": "min_mtime_ms",
+          "description": "Optional minimum mtime in unix milliseconds.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "max_mtime_ms",
+          "description": "Optional maximum mtime in unix milliseconds.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "limit",
+          "description": "Page size, default 200, max 500.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "offset",
+          "description": "Page offset, default 0.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "order_by_mtime_desc",
+          "description": "Sort by mtime descending when true.",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "result",
+        "description": "Indexed file search result.",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "get_file_selection",
+      "description": "Read the exact file paths checked by the user in the sidebar or file list for this turn.",
+      "parameters": [
+        {
+          "name": "offset",
+          "description": "First selected item to return.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "limit",
+          "description": "Page size, up to 500.",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "result",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "name": "preview_file_changes",
+      "description": "Show ONE interactive rename or move proposal. Omit source_paths to use the user selection. Choose one of new_names, destination_folder, or find_text with replace_text. Wait for the user to apply the preview in Fenn.",
+      "parameters": [
+        {
+          "name": "source_paths",
+          "description": "Source paths in order. Defaults to all selected paths.",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": false
+        },
+        {
+          "name": "new_names",
+          "description": "One final filename per source in the same order, including extension.",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": false
+        },
+        {
+          "name": "destination_folder",
+          "description": "Destination folder for all sources.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "find_text",
+          "description": "Literal filename text to replace across all sources.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "replace_text",
+          "description": "Replacement text. Empty removes the matched text.",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "return": {
+        "name": "result",
+        "schema": {
+          "type": "object"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,251 @@
+use base64::prelude::{Engine as _, BASE64_STANDARD};
+use fenn_core::Result;
+use serde_json::{json, Value};
+use std::{
+    path::{Path, PathBuf},
+    process::Command,
+};
+use tauri::{AppHandle, Manager, Url};
+use tauri_plugin_opener::OpenerExt;
+
+pub fn volumes() -> Vec<PathBuf> {
+    #[cfg(target_os = "macos")]
+    return std::fs::read_dir("/Volumes")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir() && std::fs::canonicalize(p).ok().as_deref() != Some(Path::new("/")))
+        .filter(|p| volume_is_browsable(p))
+        .collect();
+    #[cfg(windows)]
+    return (b'A'..=b'Z')
+        .map(|c| PathBuf::from(format!("{}:\\", c as char)))
+        .filter(|p| p.exists())
+        .collect();
+    #[cfg(target_os = "linux")]
+    return ["/media", "/run/media"]
+        .iter()
+        .flat_map(|dir| {
+            std::fs::read_dir(Path::new(dir).join(std::env::var("USER").unwrap_or_default()))
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| e.path())
+        })
+        .collect();
+}
+
+#[cfg(target_os = "macos")]
+fn volume_is_browsable(path: &Path) -> bool {
+    use std::{ffi::CString, os::unix::ffi::OsStrExt};
+
+    unsafe extern "C" {
+        fn fenn_volume_is_browsable(path: *const std::ffi::c_char) -> bool;
+    }
+
+    CString::new(path.as_os_str().as_bytes())
+        .is_ok_and(|path| unsafe { fenn_volume_is_browsable(path.as_ptr()) })
+}
+
+pub fn apps(path: &Path) -> Result<Value> {
+    #[cfg(target_os = "macos")]
+    {
+        use std::ffi::{c_char, CStr, CString};
+        unsafe extern "C" {
+            fn fenn_applications(path: *const c_char) -> *mut c_char;
+            fn free(ptr: *mut std::ffi::c_void);
+        }
+        let p = CString::new(path.to_str().ok_or("Invalid path")?)?;
+        let ptr = unsafe { fenn_applications(p.as_ptr()) };
+        if ptr.is_null() {
+            return Ok(json!([]));
+        }
+        let result = serde_json::from_slice(unsafe { CStr::from_ptr(ptr) }.to_bytes());
+        unsafe { free(ptr.cast()) };
+        Ok(result?)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        Ok(json!([]))
+    }
+}
+fn run(cmd: &mut Command) -> Result<()> {
+    let output = cmd.output()?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into_owned().into());
+    }
+    Ok(())
+}
+
+fn nearby_send_url(paths: &[PathBuf]) -> Result<Url> {
+    if paths.is_empty() || paths.iter().any(|path| !path.is_absolute()) {
+        return Err("Choose a file or folder to send".into());
+    }
+    // The AgentOS system menu passes original paths as a base64-encoded UTF-8 JSON array.
+    let files = BASE64_STANDARD.encode(serde_json::to_vec(paths)?);
+    Ok(Url::parse_with_params(
+        "agentos://nearby-send",
+        [("files", files)],
+    )?)
+}
+
+pub fn open_nearby_device_picker(paths: &[PathBuf]) -> Result<()> {
+    let url = nearby_send_url(paths)?;
+    #[cfg(target_os = "macos")]
+    {
+        use std::ffi::{c_char, CString};
+        unsafe extern "C" {
+            fn fenn_open_nearby_device_picker(url: *const c_char) -> bool;
+        }
+        let url = CString::new(url.as_str())?;
+        if !unsafe { fenn_open_nearby_device_picker(url.as_ptr()) } {
+            return Err("AgentOS Desktop could not open the device picker".into());
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    tauri_plugin_opener::open_url(url.as_str(), None::<&str>)?;
+    Ok(())
+}
+
+pub fn terminal_app() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "/System/Applications/Utilities/Terminal.app"
+    } else if cfg!(windows) {
+        "wt.exe"
+    } else {
+        "x-terminal-emulator"
+    }
+}
+
+pub fn system(app: &AppHandle, op: &str, path: &Path, application: Option<&str>) -> Result<Value> {
+    let text = path.to_str().ok_or("Invalid path")?;
+    match op {
+        "list_open_with_apps" => return apps(path),
+        "open_file" => {
+            app.opener().open_path(text, None::<&str>)?;
+        }
+        #[cfg(windows)]
+        "choose_application" => {
+            Command::new("rundll32.exe")
+                .arg("shell32.dll,OpenAs_RunDLL")
+                .arg(path)
+                .spawn()?;
+        }
+        "open_with" => {
+            let program = application.ok_or("Choose an application")?;
+            #[cfg(target_os = "macos")]
+            run(Command::new("/usr/bin/open").args(["-a", program, text]))?;
+            #[cfg(not(target_os = "macos"))]
+            {
+                Command::new(program).arg(path).spawn()?;
+            }
+        }
+        "reveal" => {
+            app.opener().reveal_item_in_dir(path)?;
+        }
+        "open_in_terminal" => {
+            #[cfg(target_os = "macos")]
+            run(Command::new("/usr/bin/open").args([
+                "-a",
+                application.unwrap_or(terminal_app()),
+                text,
+            ]))?;
+            #[cfg(windows)]
+            {
+                Command::new(application.unwrap_or(terminal_app()))
+                    .arg("-d")
+                    .arg(path)
+                    .spawn()?;
+            }
+            #[cfg(target_os = "linux")]
+            {
+                Command::new(application.unwrap_or(terminal_app()))
+                    .current_dir(path)
+                    .spawn()?;
+            }
+        }
+        "eject" => {
+            if !volumes().iter().any(|p| p == path) {
+                return Err("Select a mounted volume".into());
+            }
+            #[cfg(target_os = "macos")]
+            if run(Command::new("/usr/sbin/diskutil").arg("eject").arg(path)).is_err() {
+                run(Command::new("/usr/sbin/diskutil").arg("unmount").arg(path))?;
+            }
+            #[cfg(target_os = "linux")]
+            run(Command::new("gio").arg("mount").arg("-u").arg(path))?;
+            #[cfg(windows)]
+            return Err("Eject the drive from Windows Explorer".into());
+        }
+        _ => return Err("Unknown system operation".into()),
+    }
+    Ok(json!({"success":true,"path":path}))
+}
+pub fn asset(app: &AppHandle, path: &Path) -> Result<PathBuf> {
+    let p = std::fs::canonicalize(path)?;
+    if !p.is_file() {
+        return Err("Expected a file".into());
+    }
+    app.asset_protocol_scope().allow_file(&p)?;
+    Ok(p)
+}
+pub fn thumbnail(app: &AppHandle, path: &Path) -> Result<Value> {
+    #[cfg(target_os = "macos")]
+    {
+        let temporary = app.state::<crate::PreviewCache>();
+        use std::hash::{Hash, Hasher};
+        let mut key = std::collections::hash_map::DefaultHasher::new();
+        let meta = std::fs::metadata(path)?;
+        path.hash(&mut key);
+        meta.len().hash(&mut key);
+        meta.modified().ok().hash(&mut key);
+        let cached = temporary.0.path().join(format!("{:x}.png", key.finish()));
+        if cached.is_file() {
+            return Ok(json!(asset(app, &cached)?));
+        }
+        let dir = tempfile::tempdir_in(temporary.0.path())?;
+        let status = Command::new("/usr/bin/qlmanage")
+            .args(["-t", "-s", "1000", "-o"])
+            .arg(dir.path())
+            .arg(path)
+            .output()?;
+        if status.status.success() {
+            if let Some(preview) = std::fs::read_dir(dir.path())?
+                .flatten()
+                .map(|e| e.path())
+                .find(|p| p.extension().is_some_and(|x| x == "png"))
+            {
+                std::fs::rename(preview, &cached)?;
+                return Ok(json!(asset(app, &cached)?));
+            }
+        }
+    }
+    let _ = (app, path);
+    Ok(Value::Null)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agentos_picker_preserves_the_original_paths_in_its_files_parameter() {
+        let base = std::env::temp_dir();
+        let paths = vec![base.join("模型列表"), base.join("预算 + 100% & #✓ 😀.txt")];
+        let url = nearby_send_url(&paths).unwrap();
+        assert_eq!(url.scheme(), "agentos");
+        assert_eq!(url.host_str(), Some("nearby-send"));
+        let query: Vec<_> = url.query_pairs().collect();
+        assert_eq!(query.len(), 1);
+        assert_eq!(query[0].0, "files");
+        let decoded = BASE64_STANDARD.decode(query[0].1.as_bytes()).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Vec<PathBuf>>(&decoded).unwrap(),
+            paths
+        );
+        assert!(nearby_send_url(&[]).is_err());
+        assert!(nearby_send_url(&[PathBuf::from("relative")]).is_err());
+    }
+}

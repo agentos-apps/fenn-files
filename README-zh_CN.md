@@ -1,106 +1,52 @@
 # Fenn Files
 
-基于 Flutter 的桌面文件管理器。
+[English](README.md)
 
-[English README](./README.md)
+Fenn Files 是基于 Vitul、React 和 Rust 的桌面文件管理器。顶部是标签页、路径栏和筛选框，左侧是常用位置、收藏和磁盘，中央是列表或网格，右侧可切换预览、属性和 Agent。底部终端使用真实 PTY，可打开多个会话。界面采用 Tailwind CSS 4 和 Lucide 图标，支持中英文和浅色、深色主题。
 
-## 当前已实现的用户可见功能
+## 本地开发
 
-### 文件浏览
-- 多标签页文件夹浏览（新建/关闭/切换标签）
-- 标签过多时的溢出菜单
-- Tab 栏空白区域右键菜单：`New Tab`、`Reopen Closed Tab`
-- Tab 右键菜单：`New Tab to the Right`、`Add to Favorite`、`Close`、`Close Other Tabs`、`Close Tabs to the Right`
-- 后退 / 前进 / 上级目录 / 刷新
-- 地址栏路径跳转
-- 列表视图与网格视图切换
-- 当前目录名称过滤
-- 显示/隐藏隐藏文件
+需要 Node.js 22.13 或以上、pnpm 12.4.2 和 Rust 工具链。macOS 需要 Xcode Command Line Tools。
 
-### 文件操作
-- 使用系统默认应用打开文件
-- 使用指定应用打开文件
-  - macOS：可从系统兼容应用中选择
-  - Windows/Linux：手动输入应用路径
-- 文件夹在新标签页打开
-- 新建文件夹
-- 重命名文件/文件夹
-- 删除到回收站/废纸篓（按平台处理）
-- 通过拖拽将文件/文件夹移动到目标目录
-
-### 左侧边栏与快捷入口
-- Home 和常用目录快速访问
-- 收藏夹（添加/移除）
-- 外接卷列表
-- 弹出外接卷（macOS/Linux）
-- 设置默认启动目录
-
-### 右侧面板与设置
-- 右侧面板包含 `Preview` / `Property` / `AIAgent Chat` 三个标签
-- 属性面板展示路径、类型、时间、大小及剪贴板标记状态
-- 应用内设置页可切换语言和主题
-- 语言：跟随系统 / 中文 / English
-- 主题：跟随系统 / 浅色 / 深色
-
-### 本地持久化
-使用 Hive 本地保存：
-- 主题和语言
-- 左右面板宽度
-- 隐藏文件显示状态
-- 收藏夹与分组折叠状态
-- 默认启动目录
-
-## 说明
-- `Preview` 和 `AIAgent Chat` 目前仍是占位内容。
-- macOS 上原生图标与“打开方式”集成最完整。
-
-## 技术栈
-- Flutter (Dart)
-- Hive（`hive`, `hive_flutter`）用于本地设置存储
-
-## 本地运行
-
-```bash
-flutter pub get
-flutter run -d macos
+```sh
+pnpm install --frozen-lockfile
+pnpm vitul dev
 ```
 
-在 Windows/Linux 上可改为：
+`pnpm build` 生成前端静态资源。`pnpm vitul build` 构建当前平台的桌面安装包，macOS 应用位于 `target/release/bundle/macos/Fenn Files.app`，磁盘映像位于 `target/release/bundle/dmg/`。
 
-```bash
-flutter run -d windows
-flutter run -d linux
+## 文件浏览与数据
+
+- 双击打开文件或目录。`⌘L` 编辑路径，`⌘F` 筛选当前目录，空格预览所选文件。右键菜单提供新建、复制、剪切、粘贴、重命名、废纸篓和系统打开方式。Windows 使用 Ctrl 组合键。
+- 浏览文件时，Backspace 返回上一级目录，Enter（回车）打开所选文件或进入所选目录，F2 重命名。在 macOS 上也可用 ⌘↓ 打开所选项。
+- Delete（向前删除键）将所选项移到废纸篓，Shift+Delete 永久删除。两种操作都会先弹出确认框。Mac 紧凑键盘可用 Fn+Backspace 代替向前删除键。
+- macOS 用 `getattrlistbulk` 批量读取名称、大小、创建和修改时间。列表和网格只渲染可见行，文件系统事件按名称合并，手动刷新会重读整份目录。文件索引在后台写入 SQLite。
+- 全局设置、收藏、各目录的视图和排序、文件索引和操作记录共用一个 SQLite 库。macOS 路径为 `~/Library/Application Support/com.litevar.fennFiles/app.db`。已有的 `.fenn` 保留原样，新版从默认设置开始，按实际文件建立索引。
+- 界面和 Agent 共用原生目录监听。文件变化只更新相应目录内受影响的条目。首次访问、监听丢失事件或卷不支持监听时，会重新核对目录。
+
+## 右侧 Agent
+
+启动 AgentOS Desktop 后，Fenn Files 使用 Vitul 预置的 `agentos-sdk-ts` 注册 `com.litevar.fennFiles` 并订阅 Gateway，默认地址是 `http://localhost:8888`。助手可使用当前目录、文件和终端选区，支持流式回复、选择模型、图片附件和文件工具审批。文件管理器可以离线使用。
+
+在侧栏用自然语言按名称、类型、大小或修改时间查找文件。可以就地预览和勾选结果，也可以在新标签页中打开结果列表。批量改名和移动会先列出每一项的原路径和目标，勾选后点击应用即可执行。结果卡片支持撤销该批操作，撤销记录保存在应用数据库中。
+
+选中文件或文件夹，右键打开「附近传输」，点击接收设备即可发送。Fenn 使用设备级 DiscoveryKit 和 TransferKit，由对方的 AgentOS Desktop 接收。两端都需开启 AgentOS 附近传输。Gateway 返回可跟踪的会话后，Fenn 底部状态栏可显示进度。也可以点击「在本机 AgentOS 中选择…」打开本机设备选择器。
+
+需要其他 Gateway 时，在 `.env.local` 设置 `VITE_AGENTOS_GATEWAY_URL`，并将对应来源加入 `vitul.conf.json` 的 `csp` 和 `devCsp` 中的 `connect-src`。前端配置会随应用分发。
+
+## 验证
+
+```sh
+pnpm check
+node --test tests/nearby-devices.test.mjs
+cargo test --workspace --locked
+cargo bench -p fenn-core --bench directory --locked
 ```
 
-## 构建发布版本
+基准在临时目录创建 1,000 和 10,000 个空文件，记录首次建索引并查询的时间。随后对索引过滤查询、枚举加名称排序、重命名后立即查询分别预热两次，取九次中位数。窗口耗时还包括 IPC 和 WebView 渲染。
 
-构建 macOS 的 release 应用：
+## 代码位置
 
-```bash
-flutter build macos --release
-```
-
-生成的应用包位于：
-
-```text
-build/macos/Build/Products/Release/
-```
-
-## 打包 DMG
-
-在完成 macOS release 构建后，可执行以下命令生成 DMG 安装包：
-
-```bash
-bash tool/build_dmg.sh
-```
-
-脚本会将 release 应用打包为带版本号的 DMG，文件名类似：
-
-```text
-build/FennFiles-installer-<version>.dmg
-```
-
-说明：
-- 该打包步骤仅适用于 macOS。
-- 运行脚本前需要先执行 `flutter build macos --release`。
-- 版本号从 `pubspec.yaml` 中读取。
+- `src/` 是 React 界面、目录监听和 Agent 会话。`src/lib/file-tools.json` 定义了 Agent 可调用的文件工具。
+- `backend/src/tools/` 实现文件、索引、预览、终端和应用数据存储。`src-vitul/` 通过本机 IPC 暴露这些操作，桌面操作和 Agent 回调共用同一个 Rust 实现。
+- 原 Flutter 工程在 [vender/fenn-file-flutter](vender/fenn-file-flutter/)。其中的本地 `chatkit_dart` 依赖指向与本仓库同级的检出目录。

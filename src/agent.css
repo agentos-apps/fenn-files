@@ -1,0 +1,582 @@
+.agent-messages {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 12px;
+}
+.agent-file-card {
+  display: grid;
+  gap: 7px;
+  padding: 10px;
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  min-width: 0;
+}
+.agent-file-card h3,
+.agent-file-actions,
+.agent-choice,
+.agent-match,
+.agent-match label,
+.agent-plan-row,
+.agent-scope,
+.agent-inline-preview > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.agent-file-card h3 {
+  font-weight: 600;
+}
+.agent-file-card h3 svg,
+.agent-file-card button svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.agent-file-card h3 small,
+.agent-card-path,
+.agent-file-card small,
+.agent-scope {
+  color: var(--muted);
+  font-size: 11px;
+}
+.agent-card-path {
+  overflow-wrap: anywhere;
+}
+.agent-file-rows {
+  max-height: 245px;
+  overflow: auto;
+}
+.agent-match,
+.agent-plan-row {
+  padding: 5px 0;
+  border-top: 1px solid var(--line-soft);
+}
+.agent-match label,
+.agent-inline-preview strong {
+  flex: 1;
+  min-width: 0;
+}
+.agent-match label span,
+.agent-plan-row > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.agent-plan-row {
+  align-items: flex-start;
+}
+.agent-plan-row input {
+  margin-top: 4px;
+}
+.agent-file-card input {
+  flex: none;
+  accent-color: var(--accent);
+}
+.agent-file-card .agent-conflict {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+.agent-file-card .primary,
+.agent-file-card .secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+}
+.agent-file-actions {
+  flex-wrap: wrap;
+}
+.agent-inline-preview {
+  border-block-start: 1px solid var(--line);
+  padding-top: 6px;
+  max-height: 275px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.agent-scope {
+  justify-content: space-between;
+  padding: 2px 2px 5px;
+}
+.agent-scope span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.agent-scope .icon-button {
+  height: 19px;
+  width: 19px;
+}
+.agent-empty {
+  color: var(--muted);
+  text-align: center;
+  max-width: 248px;
+  margin: 26px auto;
+}
+.agent-empty h3 {
+  @apply mt-3 mb-1 text-sm font-semibold;
+  color: var(--text);
+}
+.agent-empty p {
+  margin: 0 0 13px;
+  line-height: 1.55;
+}
+.agent-avatar {
+  @apply mx-auto grid size-10 place-items-center rounded-lg border shadow-xs;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.agent-avatar svg {
+  width: 22px;
+  height: 22px;
+}
+.chat-message {
+  width: fit-content;
+  max-width: 90%;
+  border-radius: 8px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 9px;
+  margin: 0 0 9px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-message.user {
+  background: var(--accent-soft);
+  border-color: transparent;
+  margin-inline-start: auto;
+}
+.chat-message img {
+  display: block;
+  max-width: 100%;
+  max-height: 125px;
+  margin-bottom: 5px;
+  border-radius: 5px;
+}
+.chat-message.error {
+  color: var(--danger);
+}
+.chat-message.status {
+  color: var(--muted);
+  background: transparent;
+}
+.agent-process {
+  width: fit-content;
+  max-width: 90%;
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--muted);
+}
+.agent-process[open] {
+  width: 90%;
+}
+.agent-process summary {
+  @apply flex min-h-7 cursor-pointer select-none items-center gap-1.5 px-2 text-xs;
+  list-style: none;
+}
+.agent-process summary::-webkit-details-marker {
+  display: none;
+}
+.agent-process summary svg {
+  @apply size-3.5 shrink-0;
+}
+.agent-process summary .agent-process-chevron {
+  @apply size-3 text-inherit transition-transform;
+}
+.agent-process[open] > summary .agent-process-chevron {
+  transform: rotate(90deg);
+}
+.agent-process-label {
+  @apply min-w-0 truncate;
+  color: var(--text);
+}
+.agent-process-status,
+.agent-process-error {
+  @apply shrink-0 pl-1;
+}
+.agent-process-error {
+  color: var(--danger);
+}
+.agent-process-content {
+  @apply grid min-w-0 gap-2 border-t px-3 py-2 text-xs;
+  border-color: var(--line-soft);
+  max-height: 240px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.agent-thought {
+  display: block;
+  white-space: pre-wrap;
+}
+.agent-process-caption {
+  @apply mb-1 font-medium;
+}
+.agent-process-content pre {
+  @apply m-0;
+  white-space: pre-wrap;
+  color: var(--text);
+}
+.agent-run-process {
+  background: transparent;
+}
+.agent-run-content {
+  @apply grid min-w-0 gap-1.5 px-2 pb-2;
+}
+.agent-run-content > .agent-process {
+  max-width: 100%;
+  margin-bottom: 0;
+}
+.agent-run-content > .agent-process[open] {
+  width: 100%;
+}
+.agent-process-message {
+  padding: 4px 2px;
+  color: var(--muted);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.agent-reply {
+  min-width: 0;
+  white-space: normal;
+}
+.agent-reply :where(p, h1, h2, h3, h4, h5, h6, blockquote, ul, ol, pre, hr) {
+  margin-block: 0;
+}
+.agent-reply > * + *,
+.agent-reply :where(blockquote, li) > * + * {
+  margin-block-start: 0.65em;
+}
+.agent-reply p {
+  white-space: pre-line;
+}
+.agent-reply :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 650;
+  line-height: 1.3;
+}
+.agent-reply h1 {
+  font-size: 1.28em;
+}
+.agent-reply h2 {
+  font-size: 1.14em;
+}
+.agent-reply ul,
+.agent-reply ol {
+  padding-inline-start: 1.4em;
+}
+.agent-reply ul {
+  list-style: disc;
+}
+.agent-reply ol {
+  list-style: decimal;
+}
+.agent-reply li + li {
+  margin-top: 0.2em;
+}
+.agent-reply .task-list-item {
+  list-style-type: none;
+}
+.agent-reply input[type='checkbox'] {
+  margin-inline-end: 0.3em;
+}
+.agent-reply a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.agent-reply blockquote {
+  border-inline-start: 2px solid var(--line);
+  padding-inline-start: 0.7em;
+  color: var(--muted);
+}
+.agent-reply :not(pre) > code {
+  border-radius: 4px;
+  background: var(--hover);
+  padding: 0.1em 0.25em;
+  font-size: 0.92em;
+}
+.agent-reply pre {
+  max-width: 100%;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--hover);
+  padding: 8px;
+  font-size: 0.9em;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.agent-reply-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.agent-reply table {
+  border-collapse: collapse;
+  text-align: start;
+}
+.agent-reply :is(th, td) {
+  border: 1px solid var(--line);
+  padding: 3px 7px;
+}
+.agent-reply th {
+  background: var(--hover);
+}
+.agent-reply hr {
+  border-color: var(--line);
+}
+.agent-reply img {
+  height: auto;
+  margin: 0;
+  object-fit: contain;
+}
+.agent-working {
+  color: var(--muted);
+}
+.agent-approval {
+  @apply mx-3 shrink-0 rounded-lg border px-2.5 py-2 text-xs;
+  border-color: var(--line);
+  background: var(--paper);
+}
+.agent-approval-heading {
+  @apply flex items-center gap-1.5;
+}
+.agent-approval-heading svg {
+  @apply size-4;
+  color: var(--accent-text);
+}
+.agent-approval-target {
+  margin: 3px 0 0 22px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.agent-approval-actions {
+  @apply mt-1.5 flex flex-wrap items-center gap-1.5;
+}
+.agent-approval-actions button {
+  @apply min-h-6 px-2;
+}
+.agent-approval-decisions {
+  @apply ml-auto flex items-center gap-1.5;
+}
+.agent-approval-actions .agent-approval-toggle {
+  @apply flex items-center gap-1 rounded px-1;
+  color: var(--muted);
+}
+.agent-approval-toggle:hover {
+  background: var(--hover);
+}
+.agent-approval-toggle svg {
+  @apply size-3;
+}
+.agent-approval-toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.agent-approval-details {
+  max-height: min(160px, 24dvh);
+  overflow: auto;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line-soft);
+  overflow-wrap: anywhere;
+}
+.agent-approval-details p {
+  margin: 0 0 5px;
+  white-space: pre-wrap;
+}
+.agent-approval-details pre {
+  margin: 0;
+  padding: 6px;
+  border-radius: 4px;
+  background: var(--chrome);
+  white-space: pre-wrap;
+  font: 11px/1.5 var(--monospace);
+}
+.agent-compose {
+  @apply relative mx-3 mt-2 mb-3 rounded-xl border p-2 shadow-xs;
+  border-color: var(--line);
+  background: var(--paper);
+}
+.agent-compose:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.agent-compose textarea {
+  display: block;
+  width: 100%;
+  height: 64px;
+  resize: vertical;
+  border: 0;
+  background: transparent;
+  outline: 0;
+  padding: 4px 5px;
+  line-height: 1.45;
+}
+.compose-actions {
+  @apply flex items-center gap-0.5;
+}
+.compose-actions > .icon-button {
+  @apply w-6;
+}
+.compose-submit {
+  @apply ml-auto flex shrink-0 items-center;
+}
+.agent-model-picker {
+  @apply min-w-0;
+}
+.agent-model-trigger {
+  @apply flex h-7 max-w-full items-center gap-1 rounded-md px-1 text-xs transition-colors;
+  color: var(--muted);
+}
+.agent-model-trigger:hover:not(:disabled),
+.agent-model-trigger[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--text);
+}
+.agent-model-trigger svg,
+.agent-model-option svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--faint);
+}
+.agent-model-trigger .agent-model-chevron {
+  width: 10px;
+  height: 10px;
+}
+.agent-model-label {
+  @apply min-w-0 truncate;
+}
+.agent-model-menu {
+  @apply absolute z-10 overflow-y-auto py-1;
+  inset-inline: -1px;
+  bottom: 42px;
+  max-height: min(480px, calc(100dvh - 154px));
+  overscroll-behavior: contain;
+}
+.agent-model-option {
+  @apply flex min-h-8 w-full items-center gap-2 px-2.5 text-left text-xs;
+}
+.agent-model-option .agent-model-label {
+  flex: 1;
+}
+.agent-model-option:hover {
+  background: var(--hover);
+}
+.agent-model-option[aria-checked='true'] {
+  background: var(--hover);
+  font-weight: 600;
+}
+.agent-model-option:focus-visible {
+  outline-offset: -2px;
+}
+.agent-model-badge {
+  @apply max-w-[42%] min-w-0 truncate rounded-full px-1.5 py-0.5 text-[10px] leading-tight font-medium;
+  background: var(--chrome);
+  color: var(--muted);
+}
+.agent-model-card {
+  @apply flex shrink-0 items-center;
+}
+.agent-model-option .agent-model-check {
+  color: var(--accent-text);
+}
+.agent-model-section {
+  border-top: 1px solid var(--line);
+}
+.agent-model-group {
+  @apply px-2.5 py-1.5 text-[10px] font-semibold;
+  color: var(--muted);
+}
+.agent-context-usage {
+  @apply shrink-0 text-[11px] whitespace-nowrap tabular-nums;
+  color: var(--faint);
+}
+.agent-attachment-hint {
+  @apply my-1 px-1 text-xs;
+  color: var(--muted);
+}
+.send-button {
+  @apply inline-grid size-7 place-items-center rounded-md transition-colors;
+}
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.attachments button {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  font-size: 11px;
+}
+.attachments svg {
+  width: 12px;
+  height: 12px;
+}
+
+.agent-connection {
+  position: relative;
+  flex: none;
+}
+.agent-connection-trigger[aria-expanded='true'] {
+  background: var(--hover);
+}
+.agent-connection-light {
+  @apply size-2 rounded-full;
+  background: #dc2626;
+}
+.agent-connection-light[data-status='connected'] {
+  background: #16a34a;
+}
+.agent-connection-light[data-status='connecting'] {
+  background: #f97316;
+  animation: agent-connecting 2s ease-in-out infinite;
+}
+@keyframes agent-connecting {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-connection-light[data-status='connecting'] {
+    animation: none;
+  }
+}
+.agent-connection-popover {
+  position: absolute;
+  z-index: 8;
+  inset-inline-end: 0;
+  bottom: calc(100% + 8px);
+  width: 208px;
+  padding: 5px;
+  white-space: normal;
+}
+.sidebar-footer .agent-connection {
+  position: static;
+}
+.sidebar-footer .agent-connection-popover {
+  inset-inline-end: 10px;
+  bottom: calc(100% + 4px);
+  width: min(208px, calc(100% - 20px));
+}
+.statusbar .agent-connection-popover {
+  inset-inline-start: -4px;
+  inset-inline-end: auto;
+}
+.agent-connection-label {
+  @apply px-2 pt-1 pb-2 text-xs font-semibold;
+}
+.agent-connection-error {
+  @apply m-0 mb-1 line-clamp-3 px-2 text-xs;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}

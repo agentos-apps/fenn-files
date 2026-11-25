@@ -1,0 +1,161 @@
+import type { Preferences } from './preferences'
+import type { TransferFileInfo } from 'agentos-sdk-ts'
+import { Channel, convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core'
+import { open } from '@tauri-apps/plugin-dialog'
+import { openUrl } from '@tauri-apps/plugin-opener'
+
+export type Entry = [name: string, kind: number, size: number, created: number, modified: number]
+export const isDir = (row: Entry) => (row[1] & 1) !== 0
+export const isImage = (p: string) => /\.(png|jpe?g|webp|gif|bmp|avif|ico|svg|tiff?)$/i.test(p)
+const windowsPath = (path: string) => /^[A-Za-z]:|^\\\\/.test(path)
+const separator = (path: string) => (windowsPath(path) ? '\\' : '/')
+function normalized(path: string) {
+  return windowsPath(path) ? path.split('/').join('\\') : path
+}
+export function basename(path: string) {
+  const sep = separator(path),
+    parts = normalized(path).split(sep).filter(Boolean)
+  return parts[parts.length - 1] || path
+}
+export function join(dir: string, name: string) {
+  const path = normalized(dir),
+    sep = separator(dir)
+  return path + (path.endsWith(sep) ? '' : sep) + name
+}
+export function parent(path: string) {
+  const sep = separator(path),
+    p = normalized(path)
+  if (windowsPath(p)) {
+    if (/^[A-Za-z]:\\?$/.test(p)) return p.slice(0, 2) + sep
+    if (p.startsWith('\\\\') && p.split(sep).filter(Boolean).length <= 2) return p
+  }
+  const trimmed = p.endsWith(sep) ? p.slice(0, -1) : p
+  const prefix = trimmed.slice(0, Math.max(0, trimmed.lastIndexOf(sep)))
+  if (windowsPath(p) && prefix.endsWith(':')) return prefix + sep
+  return prefix || sep
+}
+export const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error))
+export const sizeText = (n: number) =>
+  n < 1024
+    ? n + ' B'
+    : n < 1048576
+      ? (n / 1024).toFixed(1) + ' KB'
+      : n < 1073741824
+        ? (n / 1048576).toFixed(1) + ' MB'
+        : (n / 1073741824).toFixed(1) + ' GB'
+export interface AgentConfig {
+  modelId: string
+}
+export interface Startup {
+  home: string
+  platform: string
+  quick: { name: string; path: string }[]
+  volumes: string[]
+}
+export interface View {
+  viewMode: 'list' | 'grid'
+  listSortColumn: 'name' | 'createdTime' | 'updatedTime' | 'size'
+  listSortAscending: boolean
+}
+export const defaultView: View = { viewMode: 'list', listSortColumn: 'name', listSortAscending: true }
+export type Change = { names: string[]; rescan: boolean }
+export interface Mutation {
+  action: 'mkdir' | 'create' | 'rename' | 'move' | 'copy' | 'delete' | 'trash' | 'undo'
+  paths?: string[]
+  directory?: string
+  name?: string
+  destination?: string
+}
+export type Outcome = {
+  paths: string[]
+  errors: string[]
+  canUndo: boolean
+  undoId: number | null
+  items: { source: string; destination: string | null; error: string | null }[]
+}
+export type PlannedChange = {
+  source: string
+  destination: string
+  stamp: string | null
+  error: string | null
+}
+export type FileMatch = { path: string; name: string; is_directory: boolean; size: number; mtime_ms: number }
+export type ShareManifest = {
+  files: TransferFileInfo[]
+  totalSize: number
+  emptyFolders: number
+  skippedEntries: number
+  adjustsNames: boolean
+}
+export const desktop = isTauri()
+export const request = <T>(operation: string, args: Record<string, unknown> = {}) =>
+  invoke<T>('file_request', { operation, args })
+const decoder = new TextDecoder()
+let measurement = Date.now() * 1000
+let shareScan = Date.now() * 1000
+export const host = {
+  openNearbyDevicePicker: (paths: string[]) => request<void>('openNearbyDevicePicker', { paths }),
+  prepareShare(paths: string[]) {
+    const generation = ++shareScan
+    return {
+      result: request<ShareManifest | null>('prepareShare', { paths, generation }),
+      cancel: () => request<void>('cancelShareScan', { generation }),
+    }
+  },
+  startup: () => request<Startup>('startup'),
+  preferences: () => request<Preferences>('preferences'),
+  savePreferences: (patch: Partial<Preferences>) => request<void>('savePreferences', { patch }),
+  list: async (path: string): Promise<Entry[]> => {
+    const data = await invoke<ArrayBuffer | number[]>('list_folder', { path })
+    return JSON.parse(decoder.decode(data instanceof ArrayBuffer ? data : new Uint8Array(data)))
+  },
+  delta: (path: string, names: string[]) => invoke<[string, Entry | null][]>('folder_delta', { path, names }),
+  watch: async (path: string, onChange: (e: Change) => void) => {
+    const id = crypto.randomUUID(),
+      events = new Channel<Change>()
+    events.onmessage = onChange
+    await invoke('watch_folder', { id, path, events })
+    return () => invoke<void>('unwatch_folder', { id })
+  },
+  resolve: (cwd: string, path: string) =>
+    request<{ path: string; directory: boolean }>('resolve', { cwd, path }),
+  mutate: (op: Mutation) => request<Outcome>('mutate', { ...op }),
+  applyChanges: (changes: PlannedChange[]) => request<Outcome>('applyReviewedChanges', { changes }),
+  undoBatch: (id: number) => request<Outcome>('undoBatch', { id }),
+  undoStatus: () => request<number | null>('undoStatus'),
+  stat: (path: string) => request<Entry>('stat', { path }),
+  readText: async (path: string) =>
+    (await request<{ content: string }>('read', { path, max_bytes: 256 * 1024 })).content,
+  asset: async (path: string) => convertFileSrc(await request<string>('asset', { path })),
+  thumbnail: async (path: string) => {
+    const p = await request<string | null>('thumbnail', { path })
+    return p ? convertFileSrc(p) : null
+  },
+  zip: (path: string) =>
+    request<{ items: { name: string; directory: boolean; size: number }[]; total: number; size: number }>(
+      'zip',
+      { path },
+    ),
+  measure: (paths: string[]) =>
+    invoke<number | null>('measure_selection', { paths, generation: ++measurement }),
+  folderInfo: (path: string) =>
+    request<{ folders: number; files: number; sample: string[] }>('folderInfo', { path }),
+  view: (path: string) => request<View | null>('view', { path }),
+  saveView: (path: string, view: Partial<View>) => request<void>('saveView', { path, view }),
+  volumes: () => request<string[]>('volumes'),
+  openFile: (path: string) => request('open_file', { path }),
+  reveal: (path: string) => request('reveal', { path }),
+  openUrl,
+  pick: (folder: boolean, image = false) =>
+    open({
+      directory: folder,
+      multiple: false,
+      filters: image
+        ? [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'] }]
+        : undefined,
+    }),
+  apps: (path: string) =>
+    request<{ name: string; path: string; isDefault: boolean }[]>('list_open_with_apps', { path }),
+  agent: (root: string, cwd: string, name: string, params: Record<string, unknown>, outside = false) =>
+    request<Record<string, unknown>>('agent', { root, cwd, name, params, outside }),
+}

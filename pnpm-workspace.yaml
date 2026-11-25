@@ -1,0 +1,2 @@
+minimumReleaseAgeExclude:
+  - agentos-sdk-ts@3.0.0

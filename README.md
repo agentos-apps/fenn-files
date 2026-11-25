@@ -1,106 +1,55 @@
 # Fenn Files
 
-A desktop file manager built with Flutter.
+[简体中文](README-zh_CN.md)
 
-[简体中文说明](./README-zh_CN.md)
+A Vitul desktop file manager built with React, Rust, Tailwind CSS 4 and Lucide. The window combines tabbed navigation, locations and favorites, a virtualized list or grid, an inspector for previews and properties, and a file-aware Agent. The bottom panel supports multiple interactive terminal sessions. The interface supports English, Chinese and system appearance.
 
-## Current User-Facing Features
+## Run locally
 
-### File browsing
-- Multi-tab folder browsing (open/close/switch tabs)
-- Tab overflow menu when there are too many tabs
-- Tab strip blank-area context menu: `New Tab`, `Reopen Closed Tab`
-- Tab context menu: `New Tab to the Right`, `Add to Favorite`, `Close`, `Close Other Tabs`, `Close Tabs to the Right`
-- Back / Forward / Up / Refresh navigation
-- Address bar path navigation
-- List view and grid view switch
-- Name filter (search within current folder)
-- Optional hidden file display toggle
+Install Node.js 22.13 or newer, pnpm 12.4.2 and a Rust toolchain. macOS builds require Xcode Command Line Tools.
 
-### File operations
-- Open files with system default app
-- Open file with specific app
-  - macOS: app picker from system-compatible apps
-  - Windows/Linux: manual app path input
-- Open folder in new tab
-- Create folder
-- Rename file/folder
-- Delete to Trash/Recycle Bin (platform-specific)
-- Drag and drop to move files/folders into target folders
-
-### Sidebar and quick access
-- Quick access to home/common folders
-- Favorites (add/remove)
-- External volume list
-- Eject removable volumes (macOS/Linux)
-- Set default startup folder
-
-### Right panel and settings
-- Right panel with `Preview` / `Property` / `AIAgent Chat` tabs
-- Property panel shows path/type/time/size and clipboard marker state
-- In-app settings tab for language and theme
-- Language options: system / Chinese / English
-- Theme options: system / light / dark
-
-### Persistence
-Saved locally via Hive:
-- Theme and language preference
-- Left/right pane widths
-- Hidden file visibility
-- Favorites and section collapsed states
-- Default startup folder
-
-## Notes
-- `Preview` and `AIAgent Chat` are currently placeholders.
-- Native file icons and richer “Open With” integration are best on macOS.
-
-## Tech Stack
-- Flutter (Dart)
-- Hive (`hive`, `hive_flutter`) for local settings storage
-
-## Run Locally
-
-```bash
-flutter pub get
-flutter run -d macos
+```sh
+pnpm install --frozen-lockfile
+pnpm vitul dev
 ```
 
-For Windows/Linux, use the corresponding target device:
+`pnpm build` builds the frontend. `pnpm vitul build` produces native bundles for the current platform. On macOS, the application is at `target/release/bundle/macos/Fenn Files.app` and the disk image is under `target/release/bundle/dmg/`.
 
-```bash
-flutter run -d windows
-flutter run -d linux
+## Browsing
+
+Use Cmd+L to edit the location, Cmd+F to filter a folder, and Space to preview a selection. Windows uses Ctrl for the location and filter shortcuts. The context menu includes file creation, rename, clipboard operations, Trash, undo and system applications.
+
+In the file browser, Backspace goes up one folder, Enter opens the selected item, and F2 renames it. On macOS, Cmd+Down also opens the selected item.
+
+Delete moves the selection to Trash and Shift+Delete permanently deletes it. Both ask for confirmation. On a compact Mac keyboard, use Fn+Backspace for forward Delete.
+
+On macOS the Rust backend reads directory attributes in batches with `getattrlistbulk`. Both views render visible rows, filesystem events update affected names, and a manual refresh takes a new snapshot. The UI and Agent share a directory watcher. The index worker updates changed names in a transaction. It reconciles the directory on first use, after a missed event, or when the volume cannot be watched.
+
+Settings, favorites, per-folder views and sorting, indexed file metadata and file operation history share one SQLite database. On macOS it is `~/Library/Application Support/com.litevar.fennFiles/app.db`. Existing `.fenn` folders are left in place. The application starts with fresh settings and builds its index from the filesystem.
+
+## Agent
+
+Start AgentOS Desktop to connect the inspector. The included `agentos-sdk-ts` client registers `com.litevar.fennFiles` and subscribes to the Gateway at `http://localhost:8888` by default. The Agent supports streamed replies, image attachments on compatible models and approval of file and terminal actions. File browsing works offline.
+
+Ask the sidebar Agent to find files by name, type, size or modification date. Preview and check matches in the sidebar, or open them in a file-list tab. For a batch rename or move, review the proposed paths, choose the files to apply, then confirm. The result card can undo that batch. Undo history is stored in the application database.
+
+Select files or folders, choose **Nearby Transfer**, and click the receiving device. Fenn uses the device-level DiscoveryKit and TransferKit APIs. The recipient accepts in AgentOS Desktop. Enable Nearby Transfer in AgentOS on both devices. Fenn shows progress when the Gateway returns a trackable session. The optional **Choose in AgentOS Desktop…** opens the local AgentOS picker.
+
+To use another Gateway, set `VITE_AGENTOS_GATEWAY_URL` in `.env.local` and allow its origin under `connect-src` in both CSP entries in `vitul.conf.json`. Frontend configuration ships with the application.
+
+## Verification
+
+```sh
+pnpm check
+node --test tests/nearby-devices.test.mjs
+cargo test --workspace --locked
+cargo bench -p fenn-core --bench directory --locked
 ```
 
-## Build
+The benchmark creates temporary directories of 1,000 and 10,000 empty files. It reports the first indexed query, then the median of nine warm samples after two warm-ups for filtered queries, enumeration with name sorting, and a rename followed by an indexed query. Window timings also include IPC and WebView rendering.
 
-Build a macOS release app:
+## Source
 
-```bash
-flutter build macos --release
-```
-
-The app bundle will be generated under:
-
-```text
-build/macos/Build/Products/Release/
-```
-
-## Package DMG
-
-After building the macOS release app, create a DMG installer with:
-
-```bash
-bash tool/build_dmg.sh
-```
-
-The script packages the release app bundle into a versioned DMG named like:
-
-```text
-build/FennFiles-installer-<version>.dmg
-```
-
-Notes:
-- This packaging step is for macOS only.
-- The script expects `flutter build macos --release` to have completed first.
-- The version is read from `pubspec.yaml`.
+- `src/` contains the React interface, directory updates and Agent session handling. `src/lib/file-tools.json` defines the file tools offered to the Agent.
+- `backend/src/tools/` contains filesystem operations, indexing, preview readers, PTY sessions and application storage. `src-vitul/` exposes the shared implementation through native IPC.
+- The original Flutter project lives in [vender/fenn-file-flutter](vender/fenn-file-flutter/). Its local `chatkit_dart` dependency expects a sibling checkout next to this repository.

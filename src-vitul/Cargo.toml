@@ -1,0 +1,23 @@
+[package]
+name = "fenn-files"
+version = "0.2.1"
+description = "Fenn Files desktop file manager"
+edition = "2021"
+
+[build-dependencies]
+cc = "1"
+vitul-build = { package = "tauri-build", version = "2" }
+serde_json = "1"
+
+[dependencies]
+base64 = "0.23"
+dunce = "1"
+fenn-core = { path = "../backend" }
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"

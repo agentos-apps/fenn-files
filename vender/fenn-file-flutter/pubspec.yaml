@@ -43,7 +43,7 @@ dependencies:
   xterm: ^4.0.0
   path: ^1.9.0
   chatkit_dart:
-    path: ../chatkit_dart
+    path: ../../../chatkit_dart
   opentool_dart: ^2.0.0
 
   # The following adds the Cupertino Icons font to your application.
