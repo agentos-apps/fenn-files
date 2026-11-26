@@ -1,6 +1,6 @@
 [package]
 name = "fenn-files"
-version = "0.2.1"
+version = "0.2.2"
 description = "Fenn Files desktop file manager"
 edition = "2021"
 
