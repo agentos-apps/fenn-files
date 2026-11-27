@@ -41,7 +41,7 @@ To use another Gateway, set `VITE_AGENTOS_GATEWAY_URL` in `.env.local` and allow
 
 ```sh
 pnpm check
-node --test tests/nearby-devices.test.mjs
+node --test tests/nearby-devices.test.mjs tests/model-order.test.mjs
 cargo test --workspace --locked
 cargo bench -p fenn-core --bench directory --locked
 ```

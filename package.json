@@ -17,7 +17,7 @@
     "@tauri-apps/plugin-opener": "^2",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
-    "agentos-sdk-ts": "3.0.0",
+    "agentos-sdk-ts": "4.0.0",
     "highlight.js": "11.11.1",
     "lucide-react": "0.577.0",
     "pdfjs-dist": "4.10.38",

@@ -1,7 +1,15 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, ChevronUp, FileText, Gift, Image as ImageIcon } from 'lucide-react'
-import type { Completions, ModelBillingType, ModelInfo, ModelSource } from 'agentos-sdk-ts'
+import type { Completions, ModelInfo, ModelSource } from 'agentos-sdk-ts'
 import { useT } from './i18n'
+import {
+  benefitCardName,
+  isBenefitCardModel,
+  markedBillingType,
+  orderPlatformModels,
+  planName,
+  type MarkedBillingType,
+} from './lib/models'
 
 export function supportsImageInput(model: ModelInfo | undefined): boolean {
   return model?.input.includes('image') === true
@@ -56,10 +64,10 @@ export function AgentModelPicker({
     local: t('Local', '本地'),
     app: t('Apps', '应用'),
   }
-  const billingLabels: Record<ModelBillingType, string> = {
+  const billingLabels: Record<MarkedBillingType, string> = {
     free: t('Free', '免费'),
-    plan: t('Plan', '套餐'),
-    payAsYouGo: t('Pay as you go', '按量付费'),
+    'in plan': t('Plan', '套餐'),
+    'pay as you go': t('Pay as you go', '按量付费'),
   }
 
   useEffect(() => {
@@ -108,18 +116,22 @@ export function AgentModelPicker({
     const image = supportsImageInput(model)
     const modality = image ? t('Supports images', '支持图片') : t('Text input', '纯文本输入')
     const checked = id === selectedId
-    const card = model?.isBenefitCard
-      ? model.benefitCardName || model.benefitCardId || t('Benefit card', '权益卡')
+    const card = model && isBenefitCardModel(model)
+      ? benefitCardName(model) || t('Benefit card', '权益卡')
       : undefined
-    const badge = model?.source === 'app'
-      ? model.appName || model.appBundleId
-      : model?.billingType && billingLabels[model.billingType]
+    const billingType = model && markedBillingType(model)
+    const billing = billingType && billingLabels[billingType]
+    // An in-plan model names its plan after the billing label, as in `Plan (Pro)`.
+    const plan = model && billingType === 'in plan' ? planName(model, t) : undefined
+    const billingDetail = billing && plan ? t(`${billing} (${plan})`, `${billing}（${plan}）`) : billing
+    const app = model?.source === 'app' ? model.appName || model.appBundleId : undefined
+    const badge = app || billing
     const details = model
       ? [
           optionLabel,
           model.name !== optionLabel && model.name,
           model.description?.trim(),
-          card || badge,
+          card || app || billingDetail,
           modality,
           model.contextWindowSize !== undefined &&
             `${t('Context window', '上下文窗口')} · ${formatTokens(model.contextWindowSize)}`,
@@ -193,7 +205,8 @@ export function AgentModelPicker({
         >
           {option()}
           {sources.map((source) => {
-            const group = models.filter((model) => model.source === source)
+            const members = models.filter((model) => model.source === source)
+            const group = source === 'platform' ? orderPlatformModels(members) : members
             if (!group.length) return null
             return (
               <div className="agent-model-section" role="group" aria-label={groupLabels[source]} key={source}>
