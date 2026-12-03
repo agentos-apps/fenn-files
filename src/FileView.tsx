@@ -152,8 +152,8 @@ export function FileView(p: Props) {
         <div className="list-head" style={{ gridTemplateColumns: template }}>
           {titles.map(([key, label], i) => (
             <div key={key}>
-              <button onClick={() => p.onSort(key)}>
-                {label}
+              <button type="button" onClick={() => p.onSort(key)}>
+                <span>{label}</span>
                 {p.view.listSortColumn === key && (p.view.listSortAscending ? <ArrowUp /> : <ArrowDown />)}
               </button>
               {i < 3 && (

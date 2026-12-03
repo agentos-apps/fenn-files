@@ -856,11 +856,25 @@ select:focus-visible {
 }
 .list-head button {
   display: flex;
+  flex: 1;
+  align-self: stretch;
   align-items: center;
+  min-width: 0;
   gap: 5px;
   padding: 0 7px;
+  cursor: pointer;
+}
+.list-head button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.list-head button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .list-head svg {
+  flex: none;
   width: 11px;
   height: 11px;
 }
