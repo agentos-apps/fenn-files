@@ -24,14 +24,14 @@ function Pages({ page, count, change }: { page: number; count: number; change: (
   if (count <= pageSize) return null
   return (
     <div className="agent-file-actions">
-      <Tool label={t('Previous page', '上一页')} disabled={!page} onClick={() => change(page - 1)}>
+      <Tool label={t('Previous Page', '上一页')} disabled={!page} onClick={() => change(page - 1)}>
         <ChevronLeft />
       </Tool>
       <span>
         {page * pageSize + 1}–{Math.min((page + 1) * pageSize, count)} / {count}
       </span>
       <Tool
-        label={t('Next page', '下一页')}
+        label={t('Next Page', '下一页')}
         disabled={(page + 1) * pageSize >= count}
         onClick={() => change(page + 1)}
       >
@@ -88,10 +88,10 @@ export function SearchFilesCard({
     }
   }
   return (
-    <section className="agent-file-card" aria-label={t('File search results', '文件搜索结果')}>
+    <section className="agent-file-card" aria-label={t('File Search Results', '文件搜索结果')}>
       <h3>
         <FileSearch />
-        {t('Found files', '找到的文件')}{' '}
+        {t('Found Files', '找到的文件')}{' '}
         <small>
           {files.length}
           {more ? '＋' : ''}
@@ -113,7 +113,7 @@ export function SearchFilesCard({
                 )
               }
             />
-            {t('Select these results', '选择这些结果')}
+            {t('Select These Results', '选择这些结果')}
           </label>
           <div className="agent-file-rows">
             {pageFiles.map((f) => (
@@ -131,7 +131,7 @@ export function SearchFilesCard({
                 </label>
                 <Tool
                   label={
-                    f.is_directory ? t('Show folder in list', '在列表中定位文件夹') : t('Preview', '预览')
+                    f.is_directory ? t('Show Folder in List', '在列表中定位文件夹') : t('Preview', '预览')
                   }
                   onClick={() =>
                     f.is_directory
@@ -155,7 +155,7 @@ export function SearchFilesCard({
             }
           >
             <PanelLeftOpen />
-            {t('Show in file list', '在主列表中查看')}
+            {t('Show in File List', '在主列表中查看')}
           </button>
         </>
       ) : (
@@ -163,14 +163,14 @@ export function SearchFilesCard({
       )}
       {more && (
         <button className="secondary" disabled={loading} onClick={() => void loadMore()}>
-          {loading ? t('Loading…', '加载中…') : t('Load more matches', '加载更多结果')}
+          {loading ? t('Loading…', '加载中…') : t('Load More Matches', '加载更多结果')}
         </button>
       )}
       {preview && (
         <div className="agent-inline-preview">
           <div>
             <strong>{basename(preview)}</strong>
-            <Tool label={t('Close preview', '关闭预览')} onClick={() => setPreview('')}>
+            <Tool label={t('Close Preview', '关闭预览')} onClick={() => setPreview('')}>
               <X />
             </Tool>
           </div>
@@ -259,10 +259,10 @@ export function ChangesCard({
     ),
   }
   return (
-    <section className="agent-file-card" aria-label={t('Review file changes', '核对文件改动')}>
+    <section className="agent-file-card" aria-label={t('Review File Changes', '核对文件改动')}>
       <h3>
         {card.moving ? <FolderInput /> : <Pencil />}
-        {card.moving ? t('Review move', '核对移动') : t('Review rename', '核对改名')}{' '}
+        {card.moving ? t('Review Move', '核对移动') : t('Review Rename', '核对改名')}{' '}
         <small>{rows.length}</small>
       </h3>
       <div className="agent-file-rows">
@@ -312,7 +312,7 @@ export function ChangesCard({
         <div className="agent-file-actions">
           {card.moving && (
             <button className="secondary" disabled={running} onClick={() => void perform('folder')}>
-              {t('Change folder…', '更改目标…')}
+              {t('Change Folder…', '更改目标…')}
             </button>
           )}
           <button className="secondary" disabled={running} onClick={() => setDismissed(true)}>
@@ -338,7 +338,7 @@ export function ChangesCard({
       {undoId && (
         <button className="secondary" disabled={running} onClick={() => void perform('undo')}>
           <Undo2 />
-          {t('Undo this batch', '撤销这批改动')}
+          {t('Undo This Batch', '撤销这批改动')}
         </button>
       )}
       {undoResult && !undoResult.errors.length && <p role="status">{t('Changes undone', '已撤销改动')}</p>}

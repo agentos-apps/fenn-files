@@ -98,7 +98,7 @@ export function TabStrip({
                   : basename(tabPath(tab))}
             </span>
             <button
-              title={t('Close tab', '关闭标签页')}
+              title={t('Close Tab', '关闭标签页')}
               onClick={(e) => {
                 e.stopPropagation()
                 close(tab.id)
@@ -108,13 +108,13 @@ export function TabStrip({
             </button>
           </div>
         ))}
-        <Tool label={t('New tab', '新建标签页')} onClick={add}>
+        <Tool label={t('New Tab', '新建标签页')} onClick={add}>
           <Plus />
         </Tool>
         {tabs.items.length > capacity && (
           <button
             className="icon-button"
-            aria-label={t('All tabs', '所有标签页')}
+            aria-label={t('All Tabs', '所有标签页')}
             onClick={(e) => {
               const b = e.currentTarget.getBoundingClientRect()
               menu({
@@ -223,7 +223,7 @@ export function Sidebar({
             {label}
           </button>
           {plus && (
-            <Tool label={t('Add current folder to favorites', '收藏当前目录')} onClick={addFavorite}>
+            <Tool label={t('Add Current Folder to Favorites', '收藏当前目录')} onClick={addFavorite}>
               <Plus />
             </Tool>
           )}

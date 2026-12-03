@@ -137,8 +137,8 @@ export function FileView(p: Props) {
   const template = widths.map((v) => v + '%').join(' ')
   const titles: [View['listSortColumn'], string][] = [
     ['name', t('Name', '名称')],
-    ['createdTime', t('Date created', '创建时间')],
-    ['updatedTime', t('Date modified', '修改时间')],
+    ['createdTime', t('Date Created', '创建时间')],
+    ['updatedTime', t('Date Modified', '修改时间')],
     ['size', t('Size', '大小')],
   ]
   return (

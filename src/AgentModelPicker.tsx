@@ -67,7 +67,7 @@ export function AgentModelPicker({
   const billingLabels: Record<MarkedBillingType, string> = {
     free: t('Free', '免费'),
     'in plan': t('Plan', '套餐'),
-    'pay as you go': t('Pay as you go', '按量付费'),
+    'pay as you go': t('Pay as You Go', '按量付费'),
   }
 
   useEffect(() => {
@@ -114,10 +114,10 @@ export function AgentModelPicker({
     const id = model?.id ?? ''
     const optionLabel = model ? model.alias.trim() || model.name : auto
     const image = supportsImageInput(model)
-    const modality = image ? t('Supports images', '支持图片') : t('Text input', '纯文本输入')
+    const modality = image ? t('Supports Images', '支持图片') : t('Text Input', '纯文本输入')
     const checked = id === selectedId
     const card = model && isBenefitCardModel(model)
-      ? benefitCardName(model) || t('Benefit card', '权益卡')
+      ? benefitCardName(model) || t('Benefit Card', '权益卡')
       : undefined
     const billingType = model && markedBillingType(model)
     const billing = billingType && billingLabels[billingType]
@@ -134,7 +134,7 @@ export function AgentModelPicker({
           card || app || billingDetail,
           modality,
           model.contextWindowSize !== undefined &&
-            `${t('Context window', '上下文窗口')} · ${formatTokens(model.contextWindowSize)}`,
+            `${t('Context Window', '上下文窗口')} · ${formatTokens(model.contextWindowSize)}`,
         ].filter(Boolean).join('\n')
       : auto
     return (
@@ -154,7 +154,7 @@ export function AgentModelPicker({
         <InputIcon image={image} />
         <span className="agent-model-label">{optionLabel}</span>
         {card ? (
-          <span className="agent-model-card" aria-label={`${t('Benefit card', '权益卡')} · ${card}`}>
+          <span className="agent-model-card" aria-label={`${t('Benefit Card', '权益卡')} · ${card}`}>
             <Gift aria-hidden="true" />
           </span>
         ) : badge && <span className="agent-model-badge">{badge}</span>}
@@ -178,7 +178,7 @@ export function AgentModelPicker({
         className="agent-model-trigger"
         disabled={disabled}
         title={label}
-        aria-label={`${t('Choose model', '选择模型')} · ${label}`}
+        aria-label={`${t('Choose Model', '选择模型')} · ${label}`}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -200,7 +200,7 @@ export function AgentModelPicker({
           ref={menu}
           id={menuId}
           role="menu"
-          aria-label={t('Chat models', '对话模型')}
+          aria-label={t('Chat Models', '对话模型')}
           onKeyDown={navigate}
         >
           {option()}
@@ -239,7 +239,7 @@ export function AgentContextUsage({
   const reportedRatio = completions?.usage?.contextUsageRatio
   const ratio = reportedRatio ?? (typeof used === 'number' && limit && limit > 0 ? used / limit : undefined)
   const percent = ratio !== undefined && Number.isFinite(ratio) && ratio >= 0 ? Math.round(ratio * 100) : '—'
-  const label = t('Context usage', '上下文用量')
+  const label = t('Context Usage', '上下文用量')
   return (
     <span
       className="agent-context-usage"

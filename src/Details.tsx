@@ -78,7 +78,7 @@ export function Details({
     return (
       <div className="empty-state inspector-empty">
         <MousePointer2 />
-        <strong>{t('Select a file to preview', '选择一个文件以预览')}</strong>
+        <strong>{t('Select a File to Preview', '选择一个文件以预览')}</strong>
       </div>
     )
   if (mode === 'preview' && single && !isDir(single))
@@ -96,11 +96,11 @@ export function Details({
     multiple = selection.length > 1
   const type = (e: Entry) =>
     e[1] >= 2
-      ? t('Symbolic link', '符号链接')
+      ? t('Symbolic Link', '符号链接')
       : isDir(e)
         ? t('Folder', '文件夹')
         : e[0].includes('.')
-          ? e[0].split('.').pop()!.toUpperCase() + ' ' + t('file', '文件')
+          ? e[0].split('.').pop()!.toUpperCase() + ' ' + t('File', '文件')
           : t('File', '文件')
   const pairs: [string, string][] = []
   if (mode === 'property') {
@@ -109,7 +109,7 @@ export function Details({
       pairs.push(
         [t('Folders', '文件夹'), String(selection.filter(isDir).length)],
         [t('Files', '文件'), String(selection.filter((r) => !isDir(r)).length)],
-        [t('Total file size', '文件总大小'), measured],
+        [t('Total File Size', '文件总大小'), measured],
       )
     } else if (row) {
       pairs.push(

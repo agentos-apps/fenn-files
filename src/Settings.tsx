@@ -90,11 +90,11 @@ export function Settings({
           ])}
         </section>
         <section>
-          <h2>{t('File browsing', '文件浏览')}</h2>
+          <h2>{t('File Browsing', '文件浏览')}</h2>
           <div className="setting">
             <div>
               <FolderOpen />
-              {t('Startup folder', '启动目录')}
+              {t('Startup Folder', '启动目录')}
             </div>
             <button
               className="secondary truncate"
@@ -112,7 +112,7 @@ export function Settings({
             </button>
           </div>
           <label className="setting">
-            {t('Show hidden files', '显示隐藏文件')}
+            {t('Show Hidden Files', '显示隐藏文件')}
             <input
               type="checkbox"
               checked={prefs.hidden}

@@ -91,16 +91,16 @@ export function TerminalPanel({
             >
               {i + 1} · {basename(s.path)}
             </button>
-            <Tool label={t('Close terminal', '关闭终端')} onClick={() => close(s)}>
+            <Tool label={t('Close Terminal', '关闭终端')} onClick={() => close(s)}>
               <X />
             </Tool>
           </div>
         ))}
-        <Tool label={t('New terminal', '新建终端')} onClick={() => add(cwd)}>
+        <Tool label={t('New Terminal', '新建终端')} onClick={() => add(cwd)}>
           <Plus />
         </Tool>
         <span className="grow" />
-        <Tool label={t('Hide terminal', '收起终端')} onClick={hide}>
+        <Tool label={t('Hide Terminal', '收起终端')} onClick={hide}>
           <ChevronDown />
         </Tool>
       </div>

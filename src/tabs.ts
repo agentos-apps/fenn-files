@@ -30,8 +30,8 @@ type Action =
 export function tabsReducer(state: Tabs, a: Action): Tabs {
   if (a.type === 'add') {
     const items = [...state.items],
-      i = a.after ? items.findIndex((t) => t.id === a.after) : items.length - 1
-    items.splice(i + 1, 0, a.tab)
+      i = a.after ? items.findIndex((t) => t.id === a.after) : -1
+    items.splice(i < 0 ? items.length : i + 1, 0, a.tab)
     return { ...state, items, active: a.tab.id }
   }
   if (a.type === 'select') return state.items.some((t) => t.id === a.id) ? { ...state, active: a.id } : state

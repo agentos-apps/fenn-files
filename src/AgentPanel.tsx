@@ -73,18 +73,18 @@ function AgentApproval({
   const [expandedRequest, setExpandedRequest] = useState<PendingApproval>()
   const expanded = expandedRequest === request
   const titles: Record<string, string> = {
-    mkdir: t('Create folder', '新建文件夹'),
-    create_file: t('Create file', '新建文件'),
-    mv: t('Move file', '移动文件'),
-    cp: t('Copy file', '复制文件'),
+    mkdir: t('Create Folder', '新建文件夹'),
+    create_file: t('Create File', '新建文件'),
+    mv: t('Move File', '移动文件'),
+    cp: t('Copy File', '复制文件'),
     rm: t('Move to Trash', '移到废纸篓'),
-    pty_input: t('Send terminal input', '输入到终端'),
-    run_safe_command: t('Run command', '运行命令'),
+    pty_input: t('Send Terminal Input', '输入到终端'),
+    run_safe_command: t('Run Command', '运行命令'),
   }
   const target = request.target || request.workspace
 
   return (
-    <section className="agent-approval" aria-label={t('Agent action approval', '助手操作审批')}>
+    <section className="agent-approval" aria-label={t('Agent Action Approval', '助手操作审批')}>
       <div className="agent-approval-heading" role="status">
         <ShieldCheck aria-hidden="true" />
         <strong>{titles[request.operation] ?? request.operation}</strong>
@@ -110,7 +110,7 @@ function AgentApproval({
           <button
             type="button"
             className="secondary"
-            title={t('Allow all actions in this session', '当前会话一直允许')}
+            title={t('Allow All Actions in This Session', '当前会话一直允许')}
             onClick={() => decide('always')}
           >
             {t('Always', '一直')}
@@ -129,7 +129,7 @@ function AgentApproval({
           className="agent-approval-details"
           tabIndex={0}
           role="region"
-          aria-label={t('Approval details', '审批详情')}
+          aria-label={t('Approval Details', '审批详情')}
         >
           {request.purpose && <p>{request.purpose}</p>}
           {request.preview && <pre>{request.preview}</pre>}
@@ -544,7 +544,7 @@ export function AgentPanel({
         </h2>
         <div className="pane-actions">
           <Tool
-            label={t('Clear chat', '清空聊天')}
+            label={t('Clear Chat', '清空聊天')}
             disabled={busy || !messages.length}
             onClick={() => void clear()}
           >
@@ -569,7 +569,7 @@ export function AgentPanel({
             <div className="agent-avatar">
               <BotMessageSquare />
             </div>
-            <h3>{t('Ask about your files', '询问文件助手')}</h3>
+            <h3>{t('Ask About Your Files', '询问文件助手')}</h3>
             <p>
               {t(
                 'Find files, or select items to review a rename or move.',
@@ -637,11 +637,11 @@ export function AgentPanel({
           <span>
             {scope.length
               ? t(`Selected · ${scope.length} items`, `已选 ${scope.length} 项`)
-              : t('Current folder', '当前目录') + ' · ' + basename(context().cwd)}
+              : t('Current Folder', '当前目录') + ' · ' + basename(context().cwd)}
           </span>
           {checked.size > 0 && (
             <Tool
-              label={t('Clear result selection', '清除结果选区')}
+              label={t('Clear Result Selection', '清除结果选区')}
               onClick={() => setResultScope(undefined)}
             >
               <X />
@@ -654,7 +654,7 @@ export function AgentPanel({
               <button
                 type="button"
                 key={index}
-                title={t('Remove attachment', '移除附件')}
+                title={t('Remove Attachment', '移除附件')}
                 onClick={() => setAttachments((previous) => previous.filter((_, i) => i !== index))}
               >
                 {file.name}
@@ -686,7 +686,7 @@ export function AgentPanel({
         />
         <div className="compose-actions">
           {acceptsImages && (
-            <Tool label={t('Attach image', '添加图片')} onClick={() => void attach()}>
+            <Tool label={t('Attach Image', '添加图片')} onClick={() => void attach()}>
               <Plus />
             </Tool>
           )}

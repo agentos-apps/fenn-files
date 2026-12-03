@@ -91,10 +91,10 @@ function AgentProcessBlock({
   const tool = item.kind === 'tool' ? item : undefined
   const Icon = tool ? Wrench : item.kind === 'planning' ? ListChecks : Brain
   const label = tool
-    ? tool.name || t('Tool call', '工具调用')
+    ? tool.name || t('Tool Call', '工具调用')
     : item.kind === 'planning'
       ? t('Plan', '计划')
-      : t('Thought process', '思考过程')
+      : t('Thought Process', '思考过程')
   const failed =
     tool?.result && typeof tool.result === 'object' && 'error' in tool.result && Boolean(tool.result.error)
   const status =
@@ -185,7 +185,7 @@ export function AgentProcessGroup({
       >
         <ChevronRight className="agent-process-chevron" aria-hidden="true" />
         <Activity aria-hidden="true" />
-        <span className="agent-process-label">{t('Execution activity', '执行过程')}</span>
+        <span className="agent-process-label">{t('Execution Activity', '执行过程')}</span>
         <span className="agent-process-status">{status}</span>
       </summary>
       <div className="agent-run-content">

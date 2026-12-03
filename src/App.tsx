@@ -90,11 +90,17 @@ import {
 } from './workspace'
 
 const AgentPanel = lazy(() => import('./AgentPanel').then((m) => ({ default: m.AgentPanel })))
+async function resolveStartupFolder(home: string, preferred: string) {
+  if (!preferred || preferred === home) return home
+  const resolved = await host.resolve(home, preferred).catch(() => null)
+  return resolved?.directory ? resolved.path : home
+}
 export default function App() {
   const [startup, setStartup] = useState<Startup>(),
     [error, setError] = useState(''),
     [prefs, setPrefs] = useState(defaultPreferences),
     [initialFolder, setInitialFolder] = useState(''),
+    savedStartupFolder = useRef(Promise.resolve('')),
     edited = useRef<Partial<Preferences>>({}),
     pending = useRef<Partial<Preferences>>({}),
     saving = useRef(false)
@@ -122,6 +128,10 @@ export default function App() {
       }
     })()
   }
+  async function getStartupFolder(home: string) {
+    const saved = await savedStartupFolder.current
+    return resolveStartupFolder(home, edited.current.home ?? saved)
+  }
   const system = useSyncExternalStore(subscribeHostContext, getHostContext),
     zh = prefs.language === 'zh' || (prefs.language === 'system' && system.locale === 'zh-CN'),
     effective = prefs.theme === 'system' ? system.theme : prefs.theme
@@ -147,23 +157,26 @@ export default function App() {
       setError('Open Fenn Files with the Vitul desktop host.')
       return
     }
-    void host
-      .startup()
-      .then((v) => {
-        if (active) setStartup(v)
+    const boot = host.startup()
+    const saved = host
+      .preferences()
+      .then((prefs) => {
+        if (active) setPrefs({ ...prefs, ...edited.current })
+        return prefs.home
       })
       .catch((e) => {
         if (active) setError(errorMessage(e))
+        return ''
       })
-    void host
-      .preferences()
-      .then(async (saved) => {
+    savedStartupFolder.current = saved
+    void boot
+      .then(async (v) => {
         if (!active) return
-        setPrefs({ ...saved, ...edited.current })
-        if (saved.home) {
-          const resolved = await host.resolve(saved.home, saved.home).catch(() => null)
-          if (active && resolved?.directory) setInitialFolder(resolved.path)
-        }
+        setStartup(v)
+        const preferred = await saved
+        if (!active || !preferred || edited.current.home !== undefined) return
+        const folder = await resolveStartupFolder(v.home, preferred)
+        if (active && edited.current.home === undefined) setInitialFolder(folder)
       })
       .catch((e) => {
         if (active) setError(errorMessage(e))
@@ -177,7 +190,13 @@ export default function App() {
     <Language.Provider value={t}>
       {startup ? (
         <>
-          <Explorer start={startup} initialFolder={initialFolder} prefs={prefs} set={set} />
+          <Explorer
+            start={startup}
+            initialFolder={initialFolder}
+            getStartupFolder={() => getStartupFolder(startup.home)}
+            prefs={prefs}
+            set={set}
+          />
           {error && (
             <div className="toast" role="alert">
               {error}
@@ -200,11 +219,13 @@ export default function App() {
 function Explorer({
   start,
   initialFolder,
+  getStartupFolder,
   prefs,
   set,
 }: {
   start: Startup
   initialFolder: string
+  getStartupFolder: () => Promise<string>
   prefs: Preferences
   set: (p: Partial<Preferences>) => void
 }) {
@@ -366,9 +387,11 @@ function Explorer({
   const selectedPaths = useMemo(() => selected.map((row) => join(cwd, row[0])), [selected, cwd])
   const now = useRef({ cwd, tab: tab.id })
   now.current = { cwd, tab: tab.id }
-  function add(path = cwd || start.home, after = tabs.active) {
+  function add(path?: string, after = tabs.active) {
     navigation.current++
-    dispatch({ type: 'add', tab: makeTab(path), after })
+    const open = (folder: string) => dispatch({ type: 'add', tab: makeTab(folder), after })
+    if (path === undefined) void getStartupFolder().then(open)
+    else open(path)
   }
   function go(path: string) {
     navigation.current++
@@ -475,7 +498,7 @@ function Explorer({
   }
   function make(folder: boolean) {
     setPrompt({
-      title: folder ? t('New folder', '新建文件夹') : t('New file', '新建文件'),
+      title: folder ? t('New Folder', '新建文件夹') : t('New File', '新建文件'),
       initial: folder ? t('Untitled folder', '未命名文件夹') : t('Untitled.txt', '未命名.txt'),
       confirm: t('Create', '创建'),
       submit: (name) => void mutate({ action: folder ? 'mkdir' : 'create', directory: cwd, name }),
@@ -491,12 +514,12 @@ function Explorer({
   }
   function remove(paths: string[], permanent = false) {
     if (!paths.length) return
-    const title = permanent ? t('Permanently delete?', '永久删除？') : t('Move to Trash?', '移到废纸篓？')
+    const title = permanent ? t('Permanently Delete?', '永久删除？') : t('Move to Trash?', '移到废纸篓？')
     setPrompt({
       title,
       description:
         paths.length === 1 ? paths[0] : t(`${paths.length} selected items`, `已选择 ${paths.length} 个项目`),
-      confirm: permanent ? t('Delete permanently', '永久删除') : t('Move to Trash', '移到废纸篓'),
+      confirm: permanent ? t('Delete Permanently', '永久删除') : t('Move to Trash', '移到废纸篓'),
       danger: true,
       submit: () => void mutate({ action: permanent ? 'delete' : 'trash', paths }),
     })
@@ -537,8 +560,8 @@ function Explorer({
   function favoriteItem(p: string) {
     return item(
       prefs.favorites.includes(p)
-        ? t('Remove from favorites', '取消收藏')
-        : t('Add to favorites', '添加到收藏夹'),
+        ? t('Remove from Favorites', '取消收藏')
+        : t('Add to Favorites', '添加到收藏夹'),
       () => favorite(p),
       <Star />,
     )
@@ -553,29 +576,29 @@ function Explorer({
       target
         ? [
             item(
-              t('New tab to the right', '在右侧新建标签页'),
-              () => add(target.settings ? start.home : tabPath(target), target.id),
+              t('New Tab to the Right', '在右侧新建标签页'),
+              () => add(target.settings ? undefined : tabPath(target), target.id),
               <Plus />,
             ),
             ...(!target.settings ? [favoriteItem(tabPath(target))] : []),
-            item(t('Close tab', '关闭标签页'), () => close([target.id]), <X />, { line: true }),
+            item(t('Close Tab', '关闭标签页'), () => close([target.id]), <X />, { line: true }),
             item(
-              t('Close other tabs', '关闭其他标签页'),
+              t('Close Other Tabs', '关闭其他标签页'),
               () => close(tabs.items.filter((v) => v !== target).map((v) => v.id)),
               undefined,
               { disabled: tabs.items.length < 2 },
             ),
             item(
-              t('Close tabs to the right', '关闭右侧标签页'),
+              t('Close Tabs to the Right', '关闭右侧标签页'),
               () => close(tabs.items.slice(index + 1).map((v) => v.id)),
               undefined,
               { disabled: index === tabs.items.length - 1 },
             ),
           ]
         : [
-            item(t('New tab', '新建标签页'), () => add(), <Plus />),
+            item(t('New Tab', '新建标签页'), () => add(), <Plus />),
             item(
-              t('Reopen closed tab', '重新打开关闭的标签页'),
+              t('Reopen Closed Tab', '重新打开关闭的标签页'),
               () => dispatch({ type: 'reopen' }),
               <Undo2 />,
               { disabled: !tabs.closed.length },
@@ -585,10 +608,10 @@ function Explorer({
   }
   function locationMenu(e: MouseEvent, p: string) {
     at(e, [
-      item(t('Open in new tab', '在新标签页打开'), () => add(p), <FolderOpen />),
+      item(t('Open in New Tab', '在新标签页打开'), () => add(p), <FolderOpen />),
       favoriteItem(p),
-      item(t('Set as startup folder', '设为启动目录'), () => set({ home: p }), <Home />),
-      item(t('Open in terminal', '在终端中打开'), () => terminalOpen(p), <TerminalSquare />),
+      item(t('Set as Startup Folder', '设为启动目录'), () => set({ home: p }), <Home />),
+      item(t('Open in Terminal', '在终端中打开'), () => terminalOpen(p), <TerminalSquare />),
     ])
   }
   async function openWith(p: string, x: number, y: number) {
@@ -603,12 +626,12 @@ function Explorer({
       items: [
         ...apps.map((a) =>
           item(
-            a.name + (a.isDefault ? t(' (default)', '（默认）') : ''),
+            a.name + (a.isDefault ? t(' (Default)', '（默认）') : ''),
             () => void request('open_with', { path: p, appPath: a.path }).catch(fail),
           ),
         ),
         item(
-          t('Choose application…', '选择应用…'),
+          t('Choose Application…', '选择应用…'),
           () =>
             void host
               .pick(false)
@@ -636,14 +659,14 @@ function Explorer({
     if (!r) {
       select(new Set())
       at(e, [
-        item(t('New folder…', '新建文件夹…'), () => make(true), <FolderPlus />),
-        item(t('New file…', '新建文件…'), () => make(false), <FilePlus2 />),
+        item(t('New Folder…', '新建文件夹…'), () => make(true), <FolderPlus />),
+        item(t('New File…', '新建文件…'), () => make(false), <FilePlus2 />),
         item(t('Paste', '粘贴'), () => void paste(), <Clipboard />, {
           disabled: !clip.paths.length,
           shortcut: mod + 'V',
         }),
         item(t('Undo', '撤销'), () => void mutate({ action: 'undo' }), <Undo2 />, { disabled: !canUndo }),
-        item(t('Open terminal here', '在此打开终端'), () => terminalOpen(cwd), <TerminalSquare />, {
+        item(t('Open Terminal Here', '在此打开终端'), () => terminalOpen(cwd), <TerminalSquare />, {
           line: true,
         }),
         item(t('Properties', '属性'), () => inspect('property'), <Info />),
@@ -655,17 +678,17 @@ function Explorer({
       items.push(item(t('Open', '打开'), () => openRow(r), <FolderOpen />))
       if (isDir(r)) {
         items.push(
-          item(t('Open in new tab', '在新标签页打开'), () => add(p), <Plus />),
+          item(t('Open in New Tab', '在新标签页打开'), () => add(p), <Plus />),
           favoriteItem(p),
           item(
-            t('Open in system terminal', '在系统终端打开'),
+            t('Open in System Terminal', '在系统终端打开'),
             () => void request('open_in_terminal', { path: p }).catch(fail),
             <TerminalSquare />,
           ),
         )
       } else
         items.push(
-          item(t('Open with…', '打开方式…'), () => void openWith(p, x, y).catch(fail), <FolderInput />),
+          item(t('Open With…', '打开方式…'), () => void openWith(p, x, y).catch(fail), <FolderInput />),
         )
       items.push(
         item(t('Preview', '预览'), () => inspect('preview'), <Eye />, { shortcut: 'Space' }),
@@ -676,7 +699,7 @@ function Explorer({
       ? { label: t('Reveal in Finder', '在访达中显示'), icon: 'finder.png' }
       : start.platform === 'windows'
         ? { label: t('Open in Explorer', '在资源管理器中打开'), icon: 'file-explorer.svg' }
-        : { label: t('Show in file manager', '在系统文件管理器中显示'), icon: null }
+        : { label: t('Show in File Manager', '在系统文件管理器中显示'), icon: null }
     items.push(
       item(t('Copy', '复制'), () => copy(paths, false), <Copy />, {
         line: items.length > 0,
@@ -716,7 +739,7 @@ function Explorer({
     if (one && isImage(r[0]) && supportsImageInput(selectedModel))
       items.push(
         item(
-          t('Attach image to Agent', '添加图片到助手'),
+          t('Attach Image to Agent', '添加图片到助手'),
           () =>
             void imageAttachment(p)
               .then((v) => {
@@ -732,9 +755,9 @@ function Explorer({
   }
   function more(e: MouseEvent) {
     at(e, [
-      item(t('New folder…', '新建文件夹…'), () => make(true), <FolderPlus />),
+      item(t('New Folder…', '新建文件夹…'), () => make(true), <FolderPlus />),
       item(
-        t('Open folder…', '打开文件夹…'),
+        t('Open Folder…', '打开文件夹…'),
         () =>
           void host
             .pick(true)
@@ -745,7 +768,7 @@ function Explorer({
         <FolderOpen />,
       ),
       item(
-        t('Show hidden files', '显示隐藏文件'),
+        t('Show Hidden Files', '显示隐藏文件'),
         () => set({ hidden: !prefs.hidden }),
         prefs.hidden ? <Check /> : <EyeOff />,
         { line: true },
@@ -959,7 +982,7 @@ function Explorer({
       />
       <div className="explorer-layout" hidden={!!tab.settings}>
         <nav className="toolbar" aria-label={t('Navigation', '导航')}>
-          <Tool label={t('Toggle sidebar', '切换侧栏')} onClick={() => setLeft(!left)} pressed={left}>
+          <Tool label={t('Toggle Sidebar', '切换侧栏')} onClick={() => setLeft(!left)} pressed={left}>
             <PanelLeft />
           </Tool>
           <span className="toolbar-rule" />
@@ -978,7 +1001,7 @@ function Explorer({
             <ArrowRight />
           </Tool>
           <Tool
-            label={t('Up one folder', '上级目录')}
+            label={t('Up One Folder', '上级目录')}
             disabled={parent(cwd) === cwd}
             onClick={() => go(parent(cwd))}
           >
@@ -997,7 +1020,7 @@ function Explorer({
               >
                 <input
                   ref={addressRef}
-                  aria-label={t('Folder path', '目录路径')}
+                  aria-label={t('Folder Path', '目录路径')}
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   onBlur={() => setEditingPath(false)}
@@ -1010,7 +1033,7 @@ function Explorer({
               <>
                 <button
                   className="path-edit"
-                  title={t('Edit path', '编辑路径')}
+                  title={t('Edit Path', '编辑路径')}
                   onClick={() => {
                     setAddress(cwd)
                     setEditingPath(true)
@@ -1030,25 +1053,25 @@ function Explorer({
                 </div>
                 <button
                   className="path-space"
-                  aria-label={t('Edit folder path', '编辑目录路径')}
+                  aria-label={t('Edit Folder Path', '编辑目录路径')}
                   onClick={() => setEditingPath(true)}
                 />
               </>
             )}
           </div>
-          <Tool label={t('New folder', '新建文件夹')} onClick={() => make(true)}>
+          <Tool label={t('New Folder', '新建文件夹')} onClick={() => make(true)}>
             <FolderPlus />
           </Tool>
-          <div className="segmented" role="group" aria-label={t('File view', '文件视图')}>
+          <div className="segmented" role="group" aria-label={t('File View', '文件视图')}>
             <Tool
-              label={t('List view', '列表视图')}
+              label={t('List View', '列表视图')}
               pressed={view.viewMode === 'list'}
               onClick={() => setView({ viewMode: 'list' })}
             >
               <List />
             </Tool>
             <Tool
-              label={t('Grid view', '网格视图')}
+              label={t('Grid View', '网格视图')}
               pressed={view.viewMode === 'grid'}
               onClick={() => setView({ viewMode: 'grid' })}
             >
@@ -1060,8 +1083,8 @@ function Explorer({
             <input
               ref={searchRef}
               value={tab.filter}
-              placeholder={t('Filter files', '筛选文件')}
-              aria-label={t('Filter files', '筛选文件')}
+              placeholder={t('Filter Files', '筛选文件')}
+              aria-label={t('Filter Files', '筛选文件')}
               onChange={(e) => dispatch({ type: 'filter', id: tab.id, value: e.target.value })}
             />
             {tab.filter && (
@@ -1071,7 +1094,7 @@ function Explorer({
             )}
           </label>
           <Tool
-            label={t('Toggle inspector', '切换检查器')}
+            label={t('Toggle Inspector', '切换检查器')}
             pressed={!!right}
             onClick={() => (right ? setRight(null) : inspect(lastRight.current))}
           >
@@ -1079,8 +1102,8 @@ function Explorer({
           </Tool>
           <button
             className="icon-button"
-            aria-label={t('More actions', '更多操作')}
-            title={t('More actions', '更多操作')}
+            aria-label={t('More Actions', '更多操作')}
+            title={t('More Actions', '更多操作')}
             onClick={more}
           >
             <Ellipsis />
@@ -1116,7 +1139,7 @@ function Explorer({
                 min={152}
                 max={360}
                 onChange={(v) => set({ leftWidth: v })}
-                label={t('Sidebar width', '侧栏宽度')}
+                label={t('Sidebar Width', '侧栏宽度')}
               />
             </>
           )}
@@ -1128,7 +1151,7 @@ function Explorer({
                   onClick={() => dispatch({ type: 'allFiles', id: tab.id })}
                 >
                   <Search />
-                  {t('Agent results', '助手搜索结果')}
+                  {t('Agent Results', '助手搜索结果')}
                   <X />
                 </button>
               </div>
@@ -1186,7 +1209,7 @@ function Explorer({
               max={Math.min(500, innerWidth * 0.52)}
               invert
               onChange={(v) => set({ rightWidth: v })}
-              label={t('Inspector width', '检查器宽度')}
+              label={t('Inspector Width', '检查器宽度')}
             />
           )}
           <aside className="inspector" hidden={!right} style={{ width: prefs.rightWidth }}>
@@ -1219,7 +1242,7 @@ function Explorer({
             max={Math.max(145, innerHeight - 235)}
             invert
             onChange={setTermHeight}
-            label={t('Terminal height', '终端高度')}
+            label={t('Terminal Height', '终端高度')}
           />
         )}
         <div hidden={!terminal} style={{ height: termHeight, flexShrink: 0 }}>

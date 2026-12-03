@@ -64,7 +64,7 @@ export function FilePreview({ path, open }: { path: string; open: () => void }) 
         <h3>{basename(path)}</h3>
         <p>{error || t('No inline preview available.', '此文件无法内嵌预览。')}</p>
         <button className="secondary" onClick={open}>
-          {t('Open externally', '用系统应用打开')}
+          {t('Open Externally', '用系统应用打开')}
         </button>
       </div>
     )
@@ -182,7 +182,7 @@ function Pdf({ url, fail }: { url: string; fail: (error: unknown) => void }) {
     <>
       <div className="pdf-controls">
         <Tool
-          label={t('Previous page', '上一页')}
+          label={t('Previous Page', '上一页')}
           disabled={pageNumber === 1}
           onClick={() => setPage(pageNumber - 1)}
         >
@@ -192,7 +192,7 @@ function Pdf({ url, fail }: { url: string; fail: (error: unknown) => void }) {
           {pageNumber} / {document?.numPages ?? '…'}
         </span>
         <Tool
-          label={t('Next page', '下一页')}
+          label={t('Next Page', '下一页')}
           disabled={!document || pageNumber === document.numPages}
           onClick={() => setPage(pageNumber + 1)}
         >

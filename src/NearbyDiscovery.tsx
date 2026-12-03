@@ -32,7 +32,7 @@ function Recipient({
   choose: (peer: NearbyDevice) => void
 }) {
   const t = useT()
-  const name = peer.name || peer.deviceName || t('Nearby device', '附近设备')
+  const name = peer.name || peer.deviceName || t('Nearby Device', '附近设备')
   const initial = Array.from(peer.name?.trim() || '')[0]?.toLocaleUpperCase()
   const type = (peer.deviceType || '').toLowerCase()
   const Device = deviceIcons.get(type) ?? Laptop
@@ -111,7 +111,7 @@ export function NearbyDiscovery({
           <strong>
             {sendingTo
               ? t('Requesting transfer…', '正在发起传输…')
-              : t(`Nearby devices (${peers.length})`, `附近设备（${peers.length}）`)}
+              : t(`Nearby Devices (${peers.length})`, `附近设备（${peers.length}）`)}
           </strong>
           {!sendingTo && (
             <span className="nearby-listening">

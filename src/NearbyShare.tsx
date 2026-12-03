@@ -352,7 +352,7 @@ export function TransferStatus({ sharing, fail }: { sharing: Sharing; fail: (e: 
               </strong>
               {job.error && <small>{job.error}</small>}
               {job.paused && (
-                <button onClick={() => sharing.retryStatus(job.id)}>{t('Refresh status', '刷新状态')}</button>
+                <button onClick={() => sharing.retryStatus(job.id)}>{t('Refresh Status', '刷新状态')}</button>
               )}
               {!finished(job.state) && (
                 <button onClick={() => void sharing.cancel(job.id).catch(fail)}>{t('Cancel', '取消')}</button>
