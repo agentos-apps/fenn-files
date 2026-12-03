@@ -48,7 +48,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react'
-import type { ModelInfo } from 'agentos-sdk-ts'
+import { ModelTask, type ModelInfo } from 'agentos-sdk-ts'
 import { imageAttachment, type Attachment } from './attachments'
 import { supportsImageInput } from './AgentModelPicker'
 import { AgentStatus } from './AgentStatus'
@@ -292,7 +292,7 @@ function Explorer({
     setModels(null)
     if (sdk)
       void sdk.modelkit
-        .listModelsByTask('chat')
+        .listModelsByTask(ModelTask.chat)
         .then((value) => {
           if (active) setModels(value.filter((m) => m.id && m.name.trim()))
         })

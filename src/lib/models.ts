@@ -85,3 +85,60 @@ export function orderPlatformModels(models: readonly ModelInfo[]): ModelInfo[] {
     .flatMap(([, members]) => members)
   return [...general, ...clustered]
 }
+
+type Submenu = {
+  id: string
+  category: 'pay-as-you-go' | 'benefit-card' | 'app'
+  label: string
+  title?: string
+}
+
+export type ModelMenuEntry =
+  | { kind: 'model'; model: ModelInfo }
+  | (Submenu & { kind: 'submenu'; models: ModelInfo[] })
+
+function submenuFor(model: ModelInfo, t: Translate): Submenu | undefined {
+  if (isBenefitCardModel(model)) {
+    const name = benefitCardName(model)
+    const billing = t('Benefit Card Pay as You Go', '权益卡按量付费')
+    return {
+      id: `card:${name ?? ''}`,
+      category: 'benefit-card',
+      label: name ?? billing,
+      title: name && `${name} · ${billing}`,
+    }
+  }
+  if (model.source === 'platform' && model.billingType === 'pay as you go') {
+    return { id: 'pay-as-you-go', category: 'pay-as-you-go', label: t('Pay as You Go', '按量付费') }
+  }
+  if (model.source === 'app') {
+    const bundle = clean(model.appBundleId)
+    const name = clean(model.appName)
+    return {
+      id: bundle ? `app:bundle:${bundle}` : `app:name:${name ?? ''}`,
+      category: 'app',
+      label: name ?? bundle ?? t('App Models', '应用模型'),
+      title: bundle,
+    }
+  }
+}
+
+export function modelMenuEntries(models: readonly ModelInfo[], t: Translate): ModelMenuEntry[] {
+  const entries: ModelMenuEntry[] = []
+  const groups = new Map<string, Extract<ModelMenuEntry, { kind: 'submenu' }>>()
+  for (const model of models) {
+    const submenu = submenuFor(model, t)
+    if (!submenu) {
+      entries.push({ kind: 'model', model })
+      continue
+    }
+    const existing = groups.get(submenu.id)
+    if (existing) existing.models.push(model)
+    else {
+      const group = { ...submenu, kind: 'submenu' as const, models: [model] }
+      groups.set(submenu.id, group)
+      entries.push(group)
+    }
+  }
+  return entries
+}

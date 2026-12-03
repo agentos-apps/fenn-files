@@ -185,8 +185,8 @@ importers:
         specifier: ^6.0.0
         version: 6.0.0
       agentos-sdk-ts:
-        specifier: 4.0.0
-        version: 4.0.0(debug@4.4.3)
+        specifier: 6.0.0
+        version: 6.0.0(debug@4.4.3)
       highlight.js:
         specifier: 11.11.1
         version: 11.11.1
@@ -713,8 +713,8 @@ packages:
     resolution: {integrity: sha512-RZNwNclF7+MS/8bDg70amg32dyeZGZxiDuQmZxKLAlQjr3jGyLx+4Kkk58UO7D2QdgFIQCovuSuZESne6RG6XQ==}
     engines: {node: '>= 6.0.0'}
 
-  agentos-sdk-ts@4.0.0:
-    resolution: {integrity: sha512-oNU/UKD4K204XIpI+/MqJBts5gJ+NFklwS4aT+Y/nibYjCGZRKhiW8X8pHhoG3liE5k7G+YRhu01xjygRPGSJQ==}
+  agentos-sdk-ts@6.0.0:
+    resolution: {integrity: sha512-OxK3+ayMCEEOaZublEC4td8H5/nBTt1zMRv9IzcGpXYIJ5h0wCvctTi15FqsrgGlne5Alv4XZxbsa9EKDp6Apg==}
 
   array-flatten@1.1.1:
     resolution: {integrity: sha512-PCVAQswWemu6UdxsDFFX/+gVeYqKAod3D3UVm91jHwynguOwAvYPhx8nNlM++NqRcK6CxxpUafjmhIdKiHibqg==}
@@ -1896,7 +1896,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  agentos-sdk-ts@4.0.0(debug@4.4.3):
+  agentos-sdk-ts@6.0.0(debug@4.4.3):
     dependencies:
       opentool-ts: 2.0.2(debug@4.4.3)
     transitivePeerDependencies:

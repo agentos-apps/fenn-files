@@ -4,6 +4,7 @@ import {
   benefitCardName,
   isBenefitCardModel,
   markedBillingType,
+  modelMenuEntries,
   orderPlatformModels,
   planName,
 } from '../src/lib/models.ts'
@@ -87,4 +88,44 @@ test('ordering does not modify the input and keeps a list that is already ordere
   assert.deepEqual(ids(orderPlatformModels(input)), ['free', 'plan', 'c'])
   assert.deepEqual(input, snapshot)
   assert.deepEqual(orderPlatformModels([]), [])
+})
+
+test('the model menu groups billing entries even when they share the same name and endpoints', () => {
+  const sharedModel = { name: 'shared', alias: 'Shared', modelEndpoints: ['/v1/chat/completions'] }
+  const models = [
+    model('spring-a', { ...sharedModel, billingType: 'benefit card', cardName: ' Spring ' }),
+    model('paid-a', { ...sharedModel, billingType: 'pay as you go' }),
+    model('free', { name: 'shared', billingType: 'free' }),
+    model('plan', { billingType: 'in plan' }),
+    card('summer', 'Summer'),
+    model('paid-b', { billingType: 'pay as you go' }),
+    card('spring-b', 'Spring'),
+    card('unnamed', ' '),
+  ]
+  const entries = modelMenuEntries(orderPlatformModels(models), english)
+  assert.deepEqual(entries.filter((entry) => entry.kind === 'model').map((entry) => entry.model.id), ['free', 'plan'])
+  assert.deepEqual(entries.filter((entry) => entry.kind === 'submenu').map(({ label, models }) => [label, ids(models)]), [
+    ['Pay as You Go', ['paid-a', 'paid-b']],
+    ['Spring', ['spring-a', 'spring-b']],
+    ['Summer', ['summer']],
+    ['Benefit Card Pay as You Go', ['unnamed']],
+  ])
+})
+
+test('application submenus use each bundle while custom and local models remain individually selectable', () => {
+  const app = (id, bundle) => model(id, { source: 'app', appName: 'Editor', appBundleId: bundle })
+  const entries = modelMenuEntries([
+    app('one', 'dev.a'),
+    model('custom', { source: 'custom', billingType: 'pay as you go' }),
+    app('two', 'dev.b'),
+    app('three', 'dev.a'),
+    model('local', { source: 'local' }),
+    model('unnamed', { source: 'app', appBundleId: 'dev.c' }),
+  ], english)
+  assert.deepEqual(entries.filter((entry) => entry.kind === 'model').map((entry) => entry.model.id), ['custom', 'local'])
+  assert.deepEqual(entries.filter((entry) => entry.kind === 'submenu').map(({ label, title, models }) => [label, title, ids(models)]), [
+    ['Editor', 'dev.a', ['one', 'three']],
+    ['Editor', 'dev.b', ['two']],
+    ['dev.c', 'dev.c', ['unnamed']],
+  ])
 })
