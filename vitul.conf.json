@@ -34,8 +34,8 @@
         "enable": true,
         "scope": []
       },
-      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost http://localhost:8888 http://127.0.0.1:8888; img-src 'self' asset: http://asset.localhost https: http: data: blob:; media-src 'self' asset: http://asset.localhost blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'",
-      "devCsp": "default-src 'self'; connect-src 'self' ws://localhost:1420 ipc: http://ipc.localhost asset: http://asset.localhost http://localhost:8888 http://127.0.0.1:8888; script-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost https: http: data: blob:; media-src 'self' asset: http://asset.localhost blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'"
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost http://localhost:8888 http://127.0.0.1:8888; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' asset: http://asset.localhost https: http: data: blob:; media-src 'self' asset: http://asset.localhost blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'",
+      "devCsp": "default-src 'self'; connect-src 'self' ws://localhost:1420 ipc: http://ipc.localhost asset: http://asset.localhost http://localhost:8888 http://127.0.0.1:8888; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' asset: http://asset.localhost https: http: data: blob:; media-src 'self' asset: http://asset.localhost blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'"
     }
   },
   "bundle": {

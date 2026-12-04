@@ -245,6 +245,53 @@ fn metadata_tools_keep_the_flutter_shapes_and_recursive_ranking() {
 }
 
 #[test]
+fn delimited_previews_decode_gbk_and_gb18030_and_keep_unicode() {
+    let temp = tempfile::tempdir().unwrap();
+    let csv = temp.path().join("report.CSV");
+    let tsv = temp.path().join("names.tsv");
+    let text = "日期,金额\n2025/09/03,10.00\n";
+    let preview = json!({"preview": true});
+
+    fs::write(
+        &csv,
+        b"\xc8\xd5\xc6\xda,\xbd\xf0\xb6\xee\n2025/09/03,10.00\n",
+    )
+    .unwrap();
+    assert_eq!(search::read_file(&csv, &preview).unwrap()["content"], text);
+    fs::write(&tsv, b"\xd0\xd5\xc3\xfb\t\x954\xb25\n").unwrap();
+    assert_eq!(
+        search::read_file(&tsv, &preview).unwrap()["content"],
+        "姓名\t𠮷\n"
+    );
+
+    fs::write(&csv, text).unwrap();
+    assert_eq!(search::read_file(&csv, &preview).unwrap()["content"], text);
+    fs::write(&csv, format!("\u{feff}{text}")).unwrap();
+    assert_eq!(search::read_file(&csv, &preview).unwrap()["content"], text);
+    let mut utf16 = vec![0xff, 0xfe];
+    utf16.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+    fs::write(&csv, utf16).unwrap();
+    assert_eq!(search::read_file(&csv, &preview).unwrap()["content"], text);
+}
+
+#[test]
+fn delimited_preview_drops_the_last_character_if_the_byte_limit_splits_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("report.csv");
+    for (bytes, max_bytes) in [
+        ("日期,金额\n".as_bytes(), 4),
+        (&b"\xc8\xd5\xc6\xda,\xbd\xf0\xb6\xee\n"[..], 3),
+    ] {
+        fs::write(&path, bytes).unwrap();
+        let response =
+            search::read_file(&path, &json!({"preview": true, "max_bytes": max_bytes})).unwrap();
+        assert_eq!(response["content"], "日");
+        assert_eq!(response["read_bytes"], max_bytes);
+        assert_eq!(response["truncated"], true);
+    }
+}
+
+#[test]
 fn undo_preserves_a_replacement_at_the_same_path() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();

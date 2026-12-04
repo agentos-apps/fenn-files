@@ -201,13 +201,7 @@ pub fn thumbnail(app: &AppHandle, path: &Path) -> Result<Value> {
     #[cfg(target_os = "macos")]
     {
         let temporary = app.state::<crate::PreviewCache>();
-        use std::hash::{Hash, Hasher};
-        let mut key = std::collections::hash_map::DefaultHasher::new();
-        let meta = std::fs::metadata(path)?;
-        path.hash(&mut key);
-        meta.len().hash(&mut key);
-        meta.modified().ok().hash(&mut key);
-        let cached = temporary.0.path().join(format!("{:x}.png", key.finish()));
+        let cached = temporary.0.path().join(preview_cache_name(path, "png")?);
         if cached.is_file() {
             return Ok(json!(asset(app, &cached)?));
         }
@@ -217,7 +211,7 @@ pub fn thumbnail(app: &AppHandle, path: &Path) -> Result<Value> {
             .args(["-t", "-s", "1000", "-o"])
             .arg(dir.path())
             .arg(path);
-        if run_thumbnail(&mut command, Duration::from_secs(5))? {
+        if run_preview_command(&mut command, Duration::from_secs(5))? {
             if let Some(preview) = std::fs::read_dir(dir.path())?
                 .flatten()
                 .map(|e| e.path())
@@ -232,8 +226,53 @@ pub fn thumbnail(app: &AppHandle, path: &Path) -> Result<Value> {
     Ok(Value::Null)
 }
 
+pub fn legacy_word_preview(app: &AppHandle, path: &Path) -> Result<Value> {
+    #[cfg(target_os = "macos")]
+    if path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("doc"))
+    {
+        let source = std::fs::canonicalize(path)?;
+        if !source.is_file() {
+            return Ok(Value::Null);
+        }
+        let temporary = app.state::<crate::PreviewCache>();
+        let cached = temporary
+            .0
+            .path()
+            .join(preview_cache_name(&source, "docx")?);
+        if !cached.is_file() {
+            let dir = tempfile::tempdir_in(temporary.0.path())?;
+            let output = dir.path().join("preview.docx");
+            let mut command = Command::new("/usr/bin/textutil");
+            command
+                .args(["-convert", "docx", "-noload", "-nostore", "-output"])
+                .arg(&output)
+                .arg(&source);
+            if !run_preview_command(&mut command, Duration::from_secs(5))? || !output.is_file() {
+                return Ok(Value::Null);
+            }
+            std::fs::rename(output, &cached)?;
+        }
+        return Ok(json!(asset(app, &cached)?));
+    }
+    let _ = (app, path);
+    Ok(Value::Null)
+}
+
 #[cfg(target_os = "macos")]
-fn run_thumbnail(command: &mut Command, timeout: Duration) -> std::io::Result<bool> {
+fn preview_cache_name(path: &Path, extension: &str) -> std::io::Result<String> {
+    use std::hash::{Hash, Hasher};
+    let mut key = std::collections::hash_map::DefaultHasher::new();
+    let meta = std::fs::metadata(path)?;
+    path.hash(&mut key);
+    meta.len().hash(&mut key);
+    meta.modified().ok().hash(&mut key);
+    Ok(format!("{:x}.{extension}", key.finish()))
+}
+
+#[cfg(target_os = "macos")]
+fn run_preview_command(command: &mut Command, timeout: Duration) -> std::io::Result<bool> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -259,10 +298,10 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn thumbnail_process_times_out() {
+    fn preview_process_times_out() {
         let mut command = Command::new("/bin/sleep");
         command.arg("2");
-        assert!(!run_thumbnail(&mut command, Duration::from_millis(50)).unwrap());
+        assert!(!run_preview_command(&mut command, Duration::from_millis(50)).unwrap());
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use super::directory;
+use super::{directory, preview};
 use crate::Result;
 use serde_json::{json, Value};
 use std::{
@@ -36,6 +36,7 @@ pub fn read_file(path: &Path, q: &Value) -> Result<Value> {
     file.seek(SeekFrom::Start(offset))?;
     let mut bytes = Vec::new();
     file.take(max).read_to_end(&mut bytes)?;
+    let truncated = offset + (bytes.len() as u64) < len;
     let content =
         if offset == 0 && (bytes.starts_with(&[255, 254]) || bytes.starts_with(&[254, 255])) {
             let little = bytes[0] == 255;
@@ -53,12 +54,20 @@ pub fn read_file(path: &Path, q: &Value) -> Result<Value> {
                 .collect();
             String::from_utf16_lossy(&words)
         } else {
-            String::from_utf8_lossy(&bytes)
-                .trim_start_matches('\u{feff}')
-                .to_owned()
+            let delimited_preview = offset == 0
+                && q["preview"].as_bool() == Some(true)
+                && path.extension().is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("csv") || ext.eq_ignore_ascii_case("tsv")
+                });
+            let text = if delimited_preview {
+                preview::decode_delimited(&bytes, truncated)
+            } else {
+                String::from_utf8_lossy(&bytes)
+            };
+            text.trim_start_matches('\u{feff}').to_owned()
         };
     Ok(
-        json!({"path":path,"content":content,"offset":offset,"bytes":len,"read_bytes":bytes.len(),"truncated":offset+ (bytes.len() as u64)<len}),
+        json!({"path":path,"content":content,"offset":offset,"bytes":len,"read_bytes":bytes.len(),"truncated":truncated}),
     )
 }
 pub fn listing(op: &str, cwd: &Path, q: &Value) -> Result<Value> {

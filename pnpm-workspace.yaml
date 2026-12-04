@@ -1,2 +1,4 @@
 minimumReleaseAgeExclude:
   - agentos-sdk-ts@6.0.0
+patchedDependencies:
+  '@zrimo/viewer@0.1.2': patches/@zrimo__viewer@0.1.2.patch

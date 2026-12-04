@@ -1,6 +1,32 @@
 use crate::Result;
+use encoding_rs::{DecoderResult, GB18030};
 use serde_json::{json, Value};
-use std::{fs, path::Path};
+use std::{borrow::Cow, fs, path::Path};
+
+pub(super) fn decode_delimited(bytes: &[u8], truncated: bool) -> Cow<'_, str> {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => return Cow::Borrowed(text),
+        Err(error) if truncated && error.error_len().is_none() => {
+            // The byte limit can split the last character in an otherwise valid UTF-8 prefix.
+            return String::from_utf8_lossy(&bytes[..error.valid_up_to()]);
+        }
+        Err(_) if bytes.starts_with(b"\xef\xbb\xbf") => return String::from_utf8_lossy(bytes),
+        Err(_) => {}
+    }
+
+    let mut decoder = GB18030.new_decoder_without_bom_handling();
+    let Some(capacity) = decoder.max_utf8_buffer_length_without_replacement(bytes.len()) else {
+        return String::from_utf8_lossy(bytes);
+    };
+    let mut text = String::with_capacity(capacity);
+    // Leave an incomplete final character pending when the preview was capped.
+    let (result, _) = decoder.decode_to_string_without_replacement(bytes, &mut text, !truncated);
+    if result == DecoderResult::InputEmpty {
+        Cow::Owned(text)
+    } else {
+        String::from_utf8_lossy(bytes)
+    }
+}
 
 pub fn zip(path: &Path) -> Result<Value> {
     let mut archive = zip::ZipArchive::new(fs::File::open(path)?)?;

@@ -813,7 +813,7 @@ function Explorer({
         settings()
         return
       }
-      if (typing || el.closest('.agent-panel') || tab.settings) return
+      if (typing || el.closest('.agent-panel, .office-preview') || tab.settings) return
       const paths = selected.map((v) => join(cwd, v[0])),
         row = selected[0]
       if (mod && k === 'a') {

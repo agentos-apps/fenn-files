@@ -25,6 +25,7 @@ import { type Preferences } from '../preferences'
 import { tabPath, type Tab, type Tabs } from '../tabs'
 import { useT } from '../i18n'
 import { Tool } from './Tool'
+import { EntryIcon } from '../FileIcon'
 import { dragType, readDrag } from '../FileView'
 import type { Menu } from './Overlays'
 
@@ -89,7 +90,7 @@ export function TabStrip({
               onContext(e, tab)
             }}
           >
-            {tab.settings ? <Settings2 /> : tab.resultNames ? <Search /> : <Folder />}
+            {tab.settings ? <Settings2 /> : tab.resultNames ? <Search /> : <EntryIcon path={tabPath(tab)} directory />}
             <span title={tabPath(tab)}>
               {tab.settings
                 ? t('Settings', '设置')

@@ -125,8 +125,12 @@ export const host = {
   undoStatus: () => request<number | null>('undoStatus'),
   stat: (path: string) => request<Entry>('stat', { path }),
   readText: async (path: string) =>
-    (await request<{ content: string }>('read', { path, max_bytes: 256 * 1024 })).content,
+    (await request<{ content: string }>('read', { path, max_bytes: 256 * 1024, preview: true })).content,
   asset: async (path: string) => convertFileSrc(await request<string>('asset', { path })),
+  legacyWordPreview: async (path: string) => {
+    const converted = await request<string | null>('legacyWordPreview', { path })
+    return converted ? convertFileSrc(converted) : null
+  },
   thumbnail: async (path: string) => {
     const p = await request<string | null>('thumbnail', { path })
     return p ? convertFileSrc(p) : null

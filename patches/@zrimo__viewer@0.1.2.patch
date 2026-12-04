@@ -1,0 +1,161 @@
+diff --git a/dist/spreadsheet-viewport.js b/dist/spreadsheet-viewport.js
+index 76de10fbb8cb2c2a3d74604462e95d65e3487e01..aa2c7a42206c0928c2e9af1d62176d7f5de05b69 100644
+--- a/dist/spreadsheet-viewport.js
++++ b/dist/spreadsheet-viewport.js
+@@ -356,6 +356,7 @@ export class SpreadsheetViewport {
+             context?.clearRect(0, 0, frame.width, frame.height);
+             context?.drawImage(frame, 0, 0);
+             delete this.#root.dataset.renderError;
++            this.#root.dataset.rendered = "true";
+         }
+         catch (error) {
+             if (!controller.signal.aborted && generation === this.#generation)
+diff --git a/dist/viewport.js b/dist/viewport.js
+index 4d87c3ed14f0e99394bd7230293a5ddb230b812d..e9e2603e7834a2ea93e024a06592acffe760185e 100644
+--- a/dist/viewport.js
++++ b/dist/viewport.js
+@@ -54,6 +54,8 @@ export class ViewerViewport {
+     #slots = new Map();
+     #overscan;
+     #layout;
++    #pageGap;
++    #pageInset;
+     #onScroll = () => this.#handleScroll();
+     #onWheel = (event) => this.#handleWheel(event);
+     #onPointerDown = (event) => this.#handlePointerDown(event);
+@@ -80,6 +82,9 @@ export class ViewerViewport {
+         this.#host = host;
+         this.#overscan = Math.min(5, Math.max(0, Math.trunc(options.overscan ?? 1)));
+         this.#layout = options.layout ?? "continuous";
++        const style = getComputedStyle(container);
++        this.#pageGap = cssPixels(style, "--zrimo-page-gap", PAGE_GAP);
++        this.#pageInset = cssPixels(style, "--zrimo-page-inset", 12);
+         this.#appliedZoom = host.state.zoom;
+         this.#root = document.createElement("div");
+         this.#root.dataset.zrimo = "viewport";
+@@ -95,7 +100,7 @@ export class ViewerViewport {
+             background: "var(--zrimo-background, #e9edf2)",
+             touchAction: "none",
+             contain: "strict",
+-            scrollbarGutter: "stable both-edges",
++            scrollbarGutter: "var(--zrimo-scrollbar-gutter, stable both-edges)",
+         });
+         this.#spacer = document.createElement("div");
+         Object.assign(this.#spacer.style, {
+@@ -130,8 +135,8 @@ export class ViewerViewport {
+         if (this.#info &&
+             this.#layout === "continuous" &&
+             zoom !== this.#appliedZoom) {
+-            const oldMetrics = pageMetrics(this.#info, this.#appliedZoom);
+-            const newMetrics = pageMetrics(this.#info, zoom);
++            const oldMetrics = pageMetrics(this.#info, this.#appliedZoom, this.#pageGap, this.#pageInset);
++            const newMetrics = pageMetrics(this.#info, zoom, this.#pageGap, this.#pageInset);
+             const pageIndex = pageAtOffset(oldMetrics, this.#root.scrollTop);
+             const oldTop = oldMetrics.offsets[pageIndex] ?? 0;
+             const newTop = newMetrics.offsets[pageIndex] ?? 0;
+@@ -149,18 +154,19 @@ export class ViewerViewport {
+     }
+     goToPage(pageIndex) {
+         if (this.#layout === "continuous") {
+-            const metrics = pageMetrics(this.#info, this.#host.state.zoom);
++            const metrics = pageMetrics(this.#info, this.#host.state.zoom, this.#pageGap, this.#pageInset);
+             this.#root.scrollTop = metrics.offsets[Math.max(0, pageIndex)] ?? 0;
+         }
+         this.schedule();
+     }
+     fitWidth() {
+         const size = naturalPageSize(this.#info, this.#host.state.pageIndex);
+-        return Math.max(0.1, Math.min(8, (this.#root.clientWidth - 24) / size.width));
++        return Math.max(0.1, Math.min(8, (this.#root.clientWidth - 2 * this.#pageInset) / size.width));
+     }
+     fitPage() {
+         const size = naturalPageSize(this.#info, this.#host.state.pageIndex);
+-        return Math.max(0.1, Math.min(8, (this.#root.clientWidth - 24) / size.width, (this.#root.clientHeight - 24) / size.height));
++        const margins = 2 * this.#pageInset;
++        return Math.max(0.1, Math.min(8, (this.#root.clientWidth - margins) / size.width, (this.#root.clientHeight - margins) / size.height));
+     }
+     schedule() {
+         if (this.#destroyed || this.#frame)
+@@ -200,10 +206,10 @@ export class ViewerViewport {
+             return;
+         }
+         const count = info.pageCount;
+-        const metrics = pageMetrics(info, state.zoom);
++        const metrics = pageMetrics(info, state.zoom, this.#pageGap, this.#pageInset);
+         this.#spacer.style.height =
+             this.#layout === "single" ? "100%" : `${metrics.totalHeight}px`;
+-        this.#spacer.style.minWidth = `${metrics.maxWidth + 24}px`;
++        this.#spacer.style.minWidth = `${metrics.maxWidth + 2 * this.#pageInset}px`;
+         const range = this.#layout === "single"
+             ? { start: state.pageIndex, end: state.pageIndex + 1 }
+             : visiblePageRange(this.#root.scrollTop, this.#root.clientHeight, metrics, this.#overscan);
+@@ -217,10 +223,10 @@ export class ViewerViewport {
+             const slot = this.#slots.get(pageIndex) ?? this.#createSlot(pageIndex);
+             const width = metrics.widths[pageIndex] ?? BASE_WIDTH * state.zoom;
+             const height = metrics.heights[pageIndex] ?? BASE_HEIGHT * state.zoom;
+-            const top = this.#layout === "single" ? 12 : (metrics.offsets[pageIndex] ?? 0) + 12;
+-            const contentWidth = Math.max(this.#root.clientWidth, metrics.maxWidth + 24);
++            const top = (this.#layout === "single" ? 0 : (metrics.offsets[pageIndex] ?? 0)) + this.#pageInset;
++            const contentWidth = Math.max(this.#root.clientWidth, metrics.maxWidth + 2 * this.#pageInset);
+             slot.root.style.top = `${top}px`;
+-            slot.root.style.left = `${Math.max(12, (contentWidth - width) / 2)}px`;
++            slot.root.style.left = `${Math.max(this.#pageInset, (contentWidth - width) / 2)}px`;
+             slot.root.style.width = `${width}px`;
+             slot.root.style.minHeight = `${height}px`;
+             slot.root.style.transform = "none";
+@@ -241,7 +247,7 @@ export class ViewerViewport {
+         Object.assign(root.style, {
+             position: "absolute",
+             background: "white",
+-            boxShadow: "0 2px 8px rgb(16 24 40 / 18%)",
++            boxShadow: "var(--zrimo-page-shadow, 0 2px 8px rgb(16 24 40 / 18%))",
+             overflow: "hidden",
+         });
+         root.dataset.pageIndex = String(pageIndex);
+@@ -309,6 +315,8 @@ export class ViewerViewport {
+             const cssHeight = slot.canvas.height / (window.devicePixelRatio || 1);
+             slot.root.style.width = `${cssWidth}px`;
+             slot.root.style.height = `${cssHeight}px`;
++            delete slot.root.dataset.renderError;
++            slot.root.dataset.rendered = "true";
+         }
+         catch (error) {
+             if (!controller.signal.aborted) {
+@@ -399,7 +407,7 @@ export class ViewerViewport {
+     #handleScroll() {
+         const state = this.#host.state;
+         if (this.#layout === "continuous" && state.pageCount > 0) {
+-            const metrics = pageMetrics(this.#info, state.zoom);
++            const metrics = pageMetrics(this.#info, state.zoom, this.#pageGap, this.#pageInset);
+             const visible = pageAtOffset(metrics, this.#root.scrollTop + this.#root.clientHeight * 0.35);
+             if (visible !== state.pageIndex)
+                 this.#host.onVisiblePage(visible);
+@@ -671,7 +679,11 @@ function naturalPageSize(info, pageIndex) {
+         ? candidate
+         : { width: BASE_WIDTH, height: BASE_HEIGHT };
+ }
+-function pageMetrics(info, zoom) {
++function cssPixels(style, property, fallback) {
++    const value = Number.parseFloat(style.getPropertyValue(property));
++    return Number.isFinite(value) && value >= 0 ? value : fallback;
++}
++function pageMetrics(info, zoom, gap, inset) {
+     const count = info?.pageCount ?? 0;
+     const widths = [];
+     const heights = [];
+@@ -686,13 +698,13 @@ function pageMetrics(info, zoom) {
+         widths.push(width);
+         heights.push(height);
+         maxWidth = Math.max(maxWidth, width);
+-        top += height + PAGE_GAP;
++        top += height + gap;
+     }
+     return {
+         widths,
+         heights,
+         offsets,
+-        totalHeight: Math.max(1, top),
++        totalHeight: Math.max(1, top - gap + 2 * inset),
+         maxWidth,
+     };
+ }

@@ -3,6 +3,10 @@ import { basename, host, isImage } from './workspace'
 import { EntryIcon, isAudio, isText, isVideo } from './FileIcon'
 import { useT } from './i18n'
 import { PdfPreview } from './PdfPreview'
+import OfficePreview from './OfficePreview'
+import { PreviewPlaceholder } from './components/PreviewPlaceholder'
+
+const officeFile = /\.(doc[xm]?|xls[xm]?|ppt[xm]?|ppsx)$/i
 
 const fileSize = (bytes: number) =>
   bytes < 1024
@@ -12,6 +16,10 @@ const fileSize = (bytes: number) =>
       : `${(bytes / 1024 ** 2).toFixed(1)} MB`
 
 export function FilePreview({ path }: { path: string }) {
+  return officeFile.test(path) ? <OfficePreview key={path} path={path} /> : <StandardFilePreview path={path} />
+}
+
+function StandardFilePreview({ path }: { path: string }) {
   const t = useT()
   const kind = isImage(path)
     ? 'image'
@@ -43,12 +51,7 @@ export function FilePreview({ path }: { path: string }) {
 
   const name = basename(path)
   const showFallback = useCallback(() => setContent(null), [])
-  const placeholder = (
-    <div className="preview-message preview-placeholder">
-      <EntryIcon path={path} />
-      <strong>{name}</strong>
-    </div>
-  )
+  const placeholder = <PreviewPlaceholder path={path} />
   if (content === null) return placeholder
   if (typeof content !== 'string') {
     const zip = content

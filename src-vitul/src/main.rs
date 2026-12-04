@@ -167,6 +167,7 @@ async fn file_request(app: AppHandle, operation: String, args: Value) -> Result<
             "read" => search::read_file(path_arg(&args)?, &args),
             "zip" => preview::zip(path_arg(&args)?),
             "asset" => Ok(json!(platform::asset(&app, path_arg(&args)?)?)),
+            "legacyWordPreview" => platform::legacy_word_preview(&app, path_arg(&args)?),
             "thumbnail" => platform::thumbnail(&app, path_arg(&args)?),
             "folderInfo" => {
                 let rows = directory::list(path_arg(&args)?)?;
