@@ -167,18 +167,14 @@ export function SearchFilesCard({
         </button>
       )}
       {preview && (
-        <div className="agent-inline-preview">
+        <div className="agent-inline-preview" key={preview}>
           <div>
             <strong>{basename(preview)}</strong>
             <Tool label={t('Close Preview', '关闭预览')} onClick={() => setPreview('')}>
               <X />
             </Tool>
           </div>
-          <FilePreview
-            key={preview}
-            path={preview}
-            open={() => void host.openFile(preview).catch((e) => setError(errorMessage(e)))}
-          />
+          <FilePreview path={preview} />
         </div>
       )}
       {error && <p role="alert">{error}</p>}

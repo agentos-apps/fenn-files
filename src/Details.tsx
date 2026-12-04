@@ -83,13 +83,8 @@ export function Details({
     )
   if (mode === 'preview' && single && !isDir(single))
     return (
-      <div className="preview-scroll">
-        <FilePreview
-          key={path + single[4] + ':' + revision}
-          path={path}
-          open={() => void host.openFile(path).catch((e) => setError(errorMessage(e)))}
-        />
-        {error && <p>{error}</p>}
+      <div className="preview-scroll" key={path}>
+        <FilePreview key={path + single[4] + ':' + revision} path={path} />
       </div>
     )
   const row = single ?? current,

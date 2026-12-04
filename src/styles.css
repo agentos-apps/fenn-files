@@ -1170,9 +1170,16 @@ select:focus-visible {
   color: var(--muted);
   text-align: center;
 }
+.preview-placeholder > .file-icon {
+  width: 46px;
+  height: 46px;
+}
+.preview-placeholder > strong {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
 .image-preview,
-.video-preview,
-.pdf-canvas {
+.video-preview {
   display: block;
   width: 100%;
   max-height: 100%;
@@ -1187,15 +1194,30 @@ select:focus-visible {
     monospace;
   tab-size: 4;
 }
-.pdf-controls,
+.pdf-pages {
+  display: grid;
+  gap: 12px;
+}
+.pdf-pages:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pdf-page {
+  position: relative;
+  width: 100%;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.pdf-page canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
 .archive-preview li {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-.pdf-controls {
-  justify-content: center;
-  margin-bottom: 8px;
 }
 .archive-preview h2 {
   font-weight: 600;

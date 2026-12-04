@@ -15,6 +15,8 @@ pnpm vitul dev
 
 `pnpm build` builds the frontend. `pnpm vitul build` produces native bundles for the current platform. On macOS, the application is at `target/release/bundle/macos/Fenn Files.app` and the disk image is under `target/release/bundle/dmg/`.
 
+On Windows, install the [Vitul desktop build prerequisites](https://v2.tauri.app/start/prerequisites/#windows), then run `pnpm install --frozen-lockfile` and `pnpm vitul build --bundles nsis --ci`. The x64 installer is in `target/release/bundle/nsis/` when using the default x64 Rust toolchain.
+
 ## Browsing
 
 Use Cmd+L to edit the location, Cmd+F to filter a folder, and Space to preview a selection. Windows uses Ctrl for the location and filter shortcuts. The context menu includes file creation, rename, clipboard operations, Trash, undo and system applications.

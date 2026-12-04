@@ -15,6 +15,8 @@ pnpm vitul dev
 
 `pnpm build` 生成前端静态资源。`pnpm vitul build` 构建当前平台的桌面安装包，macOS 应用位于 `target/release/bundle/macos/Fenn Files.app`，磁盘映像位于 `target/release/bundle/dmg/`。
 
+在 Windows 上配置[桌面构建依赖](https://v2.tauri.app/start/prerequisites/#windows)后，运行 `pnpm install --frozen-lockfile` 和 `pnpm vitul build --bundles nsis --ci`。使用默认的 x64 Rust 工具链时，安装包位于 `target/release/bundle/nsis/`。
+
 ## 文件浏览与数据
 
 - 双击打开文件或目录。`⌘L` 编辑路径，`⌘F` 筛选当前目录，空格预览所选文件。右键菜单提供新建、复制、剪切、粘贴、重命名、废纸篓和系统打开方式。Windows 使用 Ctrl 组合键。

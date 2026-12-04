@@ -5,6 +5,12 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+#[cfg(target_os = "macos")]
+use std::{
+    process::Stdio,
+    thread,
+    time::{Duration, Instant},
+};
 use tauri::{AppHandle, Manager, Url};
 use tauri_plugin_opener::OpenerExt;
 
@@ -206,12 +212,12 @@ pub fn thumbnail(app: &AppHandle, path: &Path) -> Result<Value> {
             return Ok(json!(asset(app, &cached)?));
         }
         let dir = tempfile::tempdir_in(temporary.0.path())?;
-        let status = Command::new("/usr/bin/qlmanage")
+        let mut command = Command::new("/usr/bin/qlmanage");
+        command
             .args(["-t", "-s", "1000", "-o"])
             .arg(dir.path())
-            .arg(path)
-            .output()?;
-        if status.status.success() {
+            .arg(path);
+        if run_thumbnail(&mut command, Duration::from_secs(5))? {
             if let Some(preview) = std::fs::read_dir(dir.path())?
                 .flatten()
                 .map(|e| e.path())
@@ -226,9 +232,38 @@ pub fn thumbnail(app: &AppHandle, path: &Path) -> Result<Value> {
     Ok(Value::Null)
 }
 
+#[cfg(target_os = "macos")]
+fn run_thumbnail(command: &mut Command, timeout: Duration) -> std::io::Result<bool> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status.success()),
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(25)),
+            result => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return result.map(|_| false);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn thumbnail_process_times_out() {
+        let mut command = Command::new("/bin/sleep");
+        command.arg("2");
+        assert!(!run_thumbnail(&mut command, Duration::from_millis(50)).unwrap());
+    }
 
     #[test]
     fn agentos_picker_preserves_the_original_paths_in_its_files_parameter() {

@@ -26,8 +26,7 @@ fn main() {
     if fs::read(runtime_path).ok().as_deref() != Some(&generated) {
         fs::write(runtime_path, generated).expect("Prepare the desktop build config");
     }
-    #[cfg(target_os = "macos")]
-    {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rerun-if-changed=src/macos.m");
         cc::Build::new()
             .file("src/macos.m")
