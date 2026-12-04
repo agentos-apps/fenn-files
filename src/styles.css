@@ -784,6 +784,11 @@ select:focus-visible {
   justify-self: start;
   color: var(--accent-text);
 }
+.nearby-job-time {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
 .heading-icon {
   @apply inline-grid shrink-0 place-items-center rounded-lg;
   width: 31px;

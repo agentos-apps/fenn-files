@@ -21,8 +21,19 @@ type Job = {
   progress: number
   error?: string
   paused?: boolean
+  /** Epoch milliseconds captured when the user started the send. */
+  startedAt: number
 }
 const finished = (state: string) => ['completed', 'cancelled', 'failed', 'submitted'].includes(state)
+
+/** Formats a record time: time only for today, date and time for earlier days. */
+function formatJobTime(startedAt: number, locale: string) {
+  const sameDay = new Date(startedAt).toDateString() === new Date().toDateString()
+  return new Intl.DateTimeFormat(
+    locale || undefined,
+    sameDay ? { timeStyle: 'short' } : { dateStyle: 'short', timeStyle: 'short' },
+  ).format(startedAt)
+}
 
 export function useNearbySharing(sdk: AgentOSSDK | null) {
   const t = useT()
@@ -77,11 +88,13 @@ export function useNearbySharing(sdk: AgentOSSDK | null) {
 
   async function send(files: TransferFileInfo[], peer: NearbyDevice) {
     if (!sdk) throw new Error(t('Connect to AgentOS Desktop', '请连接 AgentOS Desktop'))
+    const startedAt = Date.now()
     const previous = await sdk.transferkit.listTransfers().catch(() => null)
     if (currentSession.current !== sdk) throw new Error(t('AgentOS disconnected', 'AgentOS 已断开'))
     const response = await sdk.transferkit.send({ targetDeviceId: peer.deviceId, files })
     const session = await resolveNearbySession(sdk, previous, response, peer.deviceId, files)
-    const peerName = peer.deviceName || peer.name || peer.deviceId
+    // Same priority as the Nearby Transfer history in AgentOS Desktop: user name first.
+    const peerName = peer.name || peer.deviceName || peer.deviceId
     if (!session) {
       track({
         id: crypto.randomUUID(),
@@ -92,6 +105,7 @@ export function useNearbySharing(sdk: AgentOSSDK | null) {
           'AgentOS accepted the request. Check its Nearby Transfer window for progress.',
           'AgentOS 已受理请求，请在其「附近传输」窗口查看进度。',
         ),
+        startedAt,
       })
       return
     }
@@ -101,6 +115,7 @@ export function useNearbySharing(sdk: AgentOSSDK | null) {
       state: session.state,
       progress: session.progress,
       error: session.errorMessage,
+      startedAt,
     })
   }
   async function cancel(id: string) {
@@ -350,6 +365,11 @@ export function TransferStatus({ sharing, fail }: { sharing: Sharing; fail: (e: 
               <strong>
                 {job.peer} · {label(job)}
               </strong>
+              <small className="nearby-job-time">
+                <time dateTime={new Date(job.startedAt).toISOString()}>
+                  {formatJobTime(job.startedAt, document.documentElement.lang)}
+                </time>
+              </small>
               {job.error && <small>{job.error}</small>}
               {job.paused && (
                 <button onClick={() => sharing.retryStatus(job.id)}>{t('Refresh Status', '刷新状态')}</button>
