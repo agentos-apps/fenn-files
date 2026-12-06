@@ -124,8 +124,8 @@ export const host = {
   undoBatch: (id: number) => request<Outcome>('undoBatch', { id }),
   undoStatus: () => request<number | null>('undoStatus'),
   stat: (path: string) => request<Entry>('stat', { path }),
-  readText: async (path: string) =>
-    (await request<{ content: string }>('read', { path, max_bytes: 256 * 1024, preview: true })).content,
+  readText: (path: string) =>
+    request<{ content: string; truncated: boolean }>('read', { path, max_bytes: 256 * 1024, preview: true }),
   asset: async (path: string) => convertFileSrc(await request<string>('asset', { path })),
   legacyWordPreview: async (path: string) => {
     const converted = await request<string | null>('legacyWordPreview', { path })

@@ -84,7 +84,7 @@ export function Details({
   if (mode === 'preview' && single && !isDir(single))
     return (
       <div className="preview-scroll" key={path}>
-        <FilePreview key={path + single[4] + ':' + revision} path={path} />
+        <FilePreview key={path + single[4] + ':' + revision} path={path} codeViewer />
       </div>
     )
   const row = single ?? current,

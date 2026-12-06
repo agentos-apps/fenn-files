@@ -4,6 +4,7 @@ import { EntryIcon, isAudio, isText, isVideo } from './FileIcon'
 import { useT } from './i18n'
 import { PdfPreview } from './PdfPreview'
 import OfficePreview from './OfficePreview'
+import { CodePreview, codeLanguage } from './CodePreview'
 import { PreviewPlaceholder } from './components/PreviewPlaceholder'
 
 const officeFile = /\.(doc[xm]?|xls[xm]?|ppt[xm]?|ppsx)$/i
@@ -15,13 +16,8 @@ const fileSize = (bytes: number) =>
       ? `${(bytes / 1024).toFixed(1)} KB`
       : `${(bytes / 1024 ** 2).toFixed(1)} MB`
 
-export function FilePreview({ path }: { path: string }) {
-  return officeFile.test(path) ? <OfficePreview key={path} path={path} /> : <StandardFilePreview path={path} />
-}
-
-function StandardFilePreview({ path }: { path: string }) {
-  const t = useT()
-  const kind = isImage(path)
+function standardPreviewKind(path: string) {
+  return isImage(path)
     ? 'image'
     : isAudio(path)
       ? 'audio'
@@ -34,12 +30,29 @@ function StandardFilePreview({ path }: { path: string }) {
             : isText(path)
               ? 'text'
               : 'thumbnail'
+}
+
+export function FilePreview({ path, codeViewer = false }: { path: string; codeViewer?: boolean }) {
+  if (officeFile.test(path)) return <OfficePreview key={path} path={path} />
+  const kind = standardPreviewKind(path)
+  const language = codeViewer && (kind === 'text' || kind === 'thumbnail') ? codeLanguage(path) : undefined
+  return language ? <CodePreview key={path} path={path} language={language} /> : <StandardFilePreview path={path} kind={kind} />
+}
+
+function StandardFilePreview({ path, kind }: { path: string; kind: ReturnType<typeof standardPreviewKind> }) {
+  const t = useT()
   const [content, setContent] = useState<string | Awaited<ReturnType<typeof host.zip>> | null>(null)
   useEffect(() => {
     let active = true
     const get =
-      kind === 'zip' ? host.zip : kind === 'text' ? host.readText : kind === 'thumbnail' ? host.thumbnail : host.asset
-    void get(path)
+      kind === 'zip'
+        ? host.zip(path)
+        : kind === 'text'
+          ? host.readText(path).then(({ content }) => content)
+          : kind === 'thumbnail'
+            ? host.thumbnail(path)
+            : host.asset(path)
+    void get
       .then((value) => {
         if (active) setContent(value)
       })
