@@ -1138,8 +1138,10 @@ select:focus-visible {
 .preview-scroll {
   overflow: auto;
   min-height: 0;
-  padding: 16px;
   user-select: text;
+}
+.details {
+  padding: 16px;
 }
 .detail-icon {
   display: grid;
@@ -1172,11 +1174,17 @@ select:focus-visible {
   gap: 5px;
 }
 .preview-scroll {
+  --preview-inset: 6px;
+  --preview-page-gap: var(--preview-inset);
   flex: 1;
+  padding: var(--preview-inset);
+}
+.agent-inline-preview {
+  --preview-page-gap: 12px;
 }
 .preview-scroll,
 .agent-inline-preview {
-  --preview-page-gap: 12px;
+  --preview-border: 1px solid var(--line);
 }
 .office-preview {
   position: relative;
@@ -1195,6 +1203,7 @@ select:focus-visible {
   height: 230px;
 }
 .office-viewport {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -1256,14 +1265,14 @@ select:focus-visible {
   tab-size: 4;
 }
 .code-preview {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--paper);
 }
 .code-preview-toolbar {
@@ -1366,11 +1375,16 @@ select:focus-visible {
   width: 100%;
   background: var(--paper);
 }
-.pdf-page,
-.pdf-page canvas,
-.office-viewport [data-zrimo='viewport'] div[data-page-index] {
-  outline: 1px solid var(--line);
-  outline-offset: -1px;
+.code-preview::after,
+.pdf-page::after,
+.office-viewport [data-zrimo='viewport'] div[data-page-index]::after,
+.preview-scroll .office-viewport:has(> [data-zrimo='spreadsheet-viewport'])::after {
+  position: absolute;
+  inset: 0;
+  border: var(--preview-border);
+  border-radius: inherit;
+  content: '';
+  pointer-events: none;
 }
 .pdf-page canvas {
   position: absolute;
