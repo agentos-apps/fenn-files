@@ -13,11 +13,32 @@ export default function OfficePreview({ path }: { path: string }) {
   const viewport = useRef<HTMLDivElement>(null)
   const viewer = useRef<DocumentViewer | null>(null)
   const [state, setState] = useState<PreviewState>({ status: 'loading' })
+  const [quickLookUrl, setQuickLookUrl] = useState<string | null>(null)
   const [sheet, setSheet] = useState(0)
 
   useEffect(() => {
+    const fileName = basename(path)
+    if (/\.ppt$/i.test(fileName)) {
+      let active = true
+      setQuickLookUrl(null)
+      setState({ status: 'loading' })
+      void host.thumbnail(path).then((thumb) => {
+        if (!active) return
+        if (thumb) {
+          setQuickLookUrl(thumb)
+          setState({ status: 'ready', sheets: [] })
+        } else {
+          setState({ status: 'unavailable' })
+        }
+      })
+      return () => {
+        active = false
+      }
+    }
+
     const container = viewport.current
     if (!container) return
+    setQuickLookUrl(null)
     let active = true
     let client: ViewerClient | undefined
     let fittedWidth = 0
@@ -29,7 +50,6 @@ export default function OfficePreview({ path }: { path: string }) {
         documentViewer.fitWidth()
       }
     })
-    // The patched managed viewports mark the first completed canvas draw.
     const firstFrame = new MutationObserver(() => {
       const documentViewer = viewer.current
       if (!documentViewer || documentViewer.state.status !== 'ready') return
@@ -56,7 +76,6 @@ export default function OfficePreview({ path }: { path: string }) {
     }
 
     const load = async () => {
-      const fileName = basename(path)
       try {
         const [{ createOfficeAdapter, ViewerClient, ViewerError }, url] = await Promise.all([
           import('@zrimo/viewer'),
@@ -119,15 +138,21 @@ export default function OfficePreview({ path }: { path: string }) {
           ))}
         </select>
       )}
-      <div
-        className="office-viewport"
-        ref={viewport}
-        style={{ visibility: state.status === 'ready' ? 'visible' : 'hidden' }}
-      />
-      {state.status === 'loading' && (
-        <div className="office-placeholder">
-          <PreviewPlaceholder path={path} loading />
-        </div>
+      {quickLookUrl ? (
+        <img className="image-preview" src={quickLookUrl} alt={basename(path)} />
+      ) : (
+        <>
+          <div
+            className="office-viewport"
+            ref={viewport}
+            style={{ visibility: state.status === 'ready' ? 'visible' : 'hidden' }}
+          />
+          {state.status === 'loading' && (
+            <div className="office-placeholder">
+              <PreviewPlaceholder path={path} loading />
+            </div>
+          )}
+        </>
       )}
     </div>
   )
