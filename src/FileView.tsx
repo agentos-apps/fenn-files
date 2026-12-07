@@ -10,7 +10,7 @@ import {
 import { ArrowDown, ArrowUp, FolderOpen, LoaderCircle, SearchX } from 'lucide-react'
 import { EntryIcon } from './FileIcon'
 import { useT } from './i18n'
-import { isDir, join, sizeText, type Entry, type View } from './workspace'
+import { entryIconPath, isDir, join, sizeText, type Entry, type View } from './workspace'
 export const dragType = 'application/x-fenn-files'
 export function readDrag(data: DataTransfer) {
   try {
@@ -263,7 +263,7 @@ export function FileView(p: Props) {
                     }}
                   >
                     <span className="name-cell">
-                      <EntryIcon path={r[0]} directory={dir} />
+                      <EntryIcon path={entryIconPath(r)} directory={dir} />
                       <span>{r[0]}</span>
                     </span>
                     {!grid && (

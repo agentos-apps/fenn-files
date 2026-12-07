@@ -1,4 +1,5 @@
 use base64::prelude::{Engine as _, BASE64_STANDARD};
+use fenn_core::tools::directory;
 use fenn_core::Result;
 use serde_json::{json, Value};
 use std::{
@@ -126,11 +127,15 @@ pub fn terminal_app() -> &'static str {
 }
 
 pub fn system(app: &AppHandle, op: &str, path: &Path, application: Option<&str>) -> Result<Value> {
+    let open_target = directory::resolve_navigation_path(path);
     let text = path.to_str().ok_or("Invalid path")?;
+    let open_text = open_target
+        .to_str()
+        .ok_or("Invalid path")?;
     match op {
-        "list_open_with_apps" => return apps(path),
+        "list_open_with_apps" => return apps(&open_target),
         "open_file" => {
-            app.opener().open_path(text, None::<&str>)?;
+            app.opener().open_path(open_text, None::<&str>)?;
         }
         #[cfg(windows)]
         "choose_application" => {
@@ -142,10 +147,10 @@ pub fn system(app: &AppHandle, op: &str, path: &Path, application: Option<&str>)
         "open_with" => {
             let program = application.ok_or("Choose an application")?;
             #[cfg(target_os = "macos")]
-            run(Command::new("/usr/bin/open").args(["-a", program, text]))?;
+            run(Command::new("/usr/bin/open").args(["-a", program, open_text]))?;
             #[cfg(not(target_os = "macos"))]
             {
-                Command::new(program).arg(path).spawn()?;
+                Command::new(program).arg(&open_target).spawn()?;
             }
         }
         "reveal" => {

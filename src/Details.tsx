@@ -3,7 +3,7 @@ import { Folder, Info, MousePointer2 } from 'lucide-react'
 import { useT } from './i18n'
 import { EntryIcon } from './FileIcon'
 import { FilePreview } from './Preview'
-import { basename, errorMessage, host, isDir, join, sizeText, type Entry } from './workspace'
+import { basename, entryIconPath, errorMessage, host, isDir, join, sizeText, type Entry } from './workspace'
 export function Details({
   mode,
   cwd,
@@ -90,12 +90,14 @@ export function Details({
   const row = single ?? current,
     multiple = selection.length > 1
   const type = (e: Entry) =>
-    e[1] >= 2
+    e[5]
+      ? t('Alias', '替身')
+      : e[1] >= 2
       ? t('Symbolic Link', '符号链接')
       : isDir(e)
         ? t('Folder', '文件夹')
-        : e[0].includes('.')
-          ? e[0].split('.').pop()!.toUpperCase() + ' ' + t('File', '文件')
+        : entryIconPath(e).includes('.')
+          ? entryIconPath(e).split('.').pop()!.toUpperCase() + ' ' + t('File', '文件')
           : t('File', '文件')
   const pairs: [string, string][] = []
   if (mode === 'property') {
@@ -123,7 +125,9 @@ export function Details({
   return (
     <div className="details">
       <div className="detail-icon">
-        {multiple ? <Info /> : <EntryIcon path={path} directory={!row || isDir(row)} />}
+        {multiple ? <Info /> : (
+          <EntryIcon path={row ? entryIconPath(row) : path} directory={!row || isDir(row)} />
+        )}
       </div>
       <h3>{multiple ? t(selection.length + ' items', selection.length + ' 个项目') : basename(path)}</h3>
       {error && <p className="error">{error}</p>}

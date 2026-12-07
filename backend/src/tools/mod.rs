@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+pub mod macos_alias;
 pub mod directory;
 pub mod index;
 pub mod operations;

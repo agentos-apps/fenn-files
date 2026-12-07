@@ -4,8 +4,16 @@ import { Channel, convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { openUrl } from '@tauri-apps/plugin-opener'
 
-export type Entry = [name: string, kind: number, size: number, created: number, modified: number]
+export type Entry = [
+  name: string,
+  kind: number,
+  size: number,
+  created: number,
+  modified: number,
+  iconName?: string,
+]
 export const isDir = (row: Entry) => (row[1] & 1) !== 0
+export const entryIconPath = (row: Entry) => (row[5] && row[5].length > 0 ? row[5] : row[0])
 export const isImage = (p: string) => /\.(png|jpe?g|webp|gif|bmp|avif|ico|svg|tiff?)$/i.test(p)
 const windowsPath = (path: string) => /^[A-Za-z]:|^\\\\/.test(path)
 const separator = (path: string) => (windowsPath(path) ? '\\' : '/')

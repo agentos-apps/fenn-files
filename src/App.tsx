@@ -438,8 +438,20 @@ function Explorer({
       fail(e)
     }
   }
-  function openRow(r: Entry, newTab = false) {
+  async function openRow(r: Entry, newTab = false) {
     const p = join(cwd, r[0])
+    if ((r[1] & 2) !== 0) {
+      try {
+        const result = await host.resolve(cwd, r[0])
+        if (result.directory) {
+          if (newTab) add(result.path)
+          else go(result.path)
+        } else await host.openFile(result.path)
+        return
+      } catch {
+        /* fall through */
+      }
+    }
     if (isDir(r)) {
       if (newTab) add(p)
       else go(p)

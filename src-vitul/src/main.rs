@@ -102,6 +102,9 @@ fn startup(app: &AppHandle) -> CoreResult<Value> {
 fn path_arg(v: &Value) -> CoreResult<&Path> {
     Ok(Path::new(v["path"].as_str().ok_or("Missing path")?))
 }
+fn access_path(args: &Value) -> CoreResult<PathBuf> {
+    Ok(directory::resolve_navigation_path(path_arg(args)?))
+}
 #[tauri::command]
 async fn file_request(app: AppHandle, operation: String, args: Value) -> Result<Value, String> {
     blocking(move || {
@@ -110,10 +113,10 @@ async fn file_request(app: AppHandle, operation: String, args: Value) -> Result<
             "startup" => startup(&app),
             "volumes" => Ok(json!(platform::volumes())),
             "resolve" => {
-                let path = search::resolve(
+                let path = directory::resolve_navigation_path(&search::resolve(
                     Path::new(args["cwd"].as_str().unwrap_or("")),
                     args["path"].as_str().ok_or("Missing path")?,
-                );
+                ));
                 let path = dunce::canonicalize(path)?;
                 Ok(json!({"path":path,"directory":path.is_dir()}))
             }
@@ -164,13 +167,13 @@ async fn file_request(app: AppHandle, operation: String, args: Value) -> Result<
                     .unwrap()
                     .run(&request, "user")))
             }
-            "read" => search::read_file(path_arg(&args)?, &args),
-            "zip" => preview::zip(path_arg(&args)?),
-            "asset" => Ok(json!(platform::asset(&app, path_arg(&args)?)?)),
-            "legacyWordPreview" => platform::legacy_word_preview(&app, path_arg(&args)?),
-            "thumbnail" => platform::thumbnail(&app, path_arg(&args)?),
+            "read" => search::read_file(&access_path(&args)?, &args),
+            "zip" => preview::zip(&access_path(&args)?),
+            "asset" => Ok(json!(platform::asset(&app, &access_path(&args)?)?)),
+            "legacyWordPreview" => platform::legacy_word_preview(&app, &access_path(&args)?),
+            "thumbnail" => platform::thumbnail(&app, &access_path(&args)?),
             "folderInfo" => {
-                let rows = directory::list(path_arg(&args)?)?;
+                let rows = directory::list(&access_path(&args)?)?;
                 let count = rows.iter().filter(|r| r.is_dir()).count();
                 let sample: Vec<_> = rows.iter().take(8).map(|e| &e.0).collect();
                 Ok(json!({"folders":count,"files":rows.len()-count,"sample":sample}))

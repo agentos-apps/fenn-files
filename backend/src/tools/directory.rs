@@ -5,9 +5,9 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-/// Compact wire format: name, kind (file, directory, link, directory link), bytes, birth and modification times.
+/// Compact wire format: name, kind (file, directory, link, directory link), bytes, birth and modification times, optional alias icon hint (target basename).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Entry(pub String, pub u8, pub u64, pub i64, pub i64);
+pub struct Entry(pub String, pub u8, pub u64, pub i64, pub i64, #[serde(default)] pub String);
 
 impl Entry {
     pub fn is_dir(&self) -> bool {
@@ -31,12 +31,19 @@ pub fn entry(path: &Path) -> io::Result<Entry> {
     let metadata = fs::symlink_metadata(path)?;
     let link = metadata.is_symlink();
     let directory = metadata.is_dir() || link && path.is_dir();
+    let size = if directory { 0 } else { metadata.len() };
+    let kind = u8::from(directory) | (u8::from(link) << 1);
+    #[cfg(target_os = "macos")]
+    let (kind, icon) = crate::tools::macos_alias::enrich_kind_and_icon(path, kind, size);
+    #[cfg(not(target_os = "macos"))]
+    let icon = String::new();
     Ok(Entry(
         name.into(),
-        u8::from(directory) | (u8::from(link) << 1),
-        if directory { 0 } else { metadata.len() },
+        kind,
+        size,
         metadata.created().map(millis).unwrap_or(0),
         metadata.modified().map(millis).unwrap_or(0),
+        icon,
     ))
 }
 
@@ -68,11 +75,11 @@ pub fn selection_size(paths: &[PathBuf], cancelled: impl Fn() -> bool) -> io::Re
     let mut total = 0u64;
     let mut folders = Vec::new();
     for path in paths {
-        let info = fs::symlink_metadata(path)?;
-        if info.is_dir() {
-            folders.push(path.clone())
-        } else {
-            total = total.saturating_add(info.len())
+        let access = resolve_navigation_path(path);
+        if access.is_dir() {
+            folders.push(access);
+        } else if let Ok(info) = fs::metadata(&access) {
+            total = total.saturating_add(info.len());
         }
     }
     while let Some(path) = folders.pop() {
@@ -83,7 +90,7 @@ pub fn selection_size(paths: &[PathBuf], cancelled: impl Fn() -> bool) -> io::Re
             if entry.0 == ".fenn" {
                 continue;
             }
-            if entry.1 == 1 {
+            if entry.1 & 1 != 0 {
                 folders.push(path.join(entry.0))
             } else {
                 total = total.saturating_add(entry.2)
@@ -91,6 +98,13 @@ pub fn selection_size(paths: &[PathBuf], cancelled: impl Fn() -> bool) -> io::Re
         }
     }
     Ok(Some(total))
+}
+
+pub fn resolve_navigation_path(path: &Path) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    return crate::tools::macos_alias::resolve_for_navigation(path);
+    #[cfg(not(target_os = "macos"))]
+    path.to_path_buf()
 }
 
 pub fn child(parent: &Path, name: &str) -> io::Result<PathBuf> {
@@ -209,7 +223,15 @@ mod bulk {
                 } else {
                     0
                 };
-                entries.push(Entry(name.to_owned(), kind, size, created, modified));
+                #[cfg(target_os = "macos")]
+                let (kind, icon) = crate::tools::macos_alias::enrich_kind_and_icon(
+                    &path.join(name),
+                    kind,
+                    size,
+                );
+                #[cfg(not(target_os = "macos"))]
+                let icon = String::new();
+                entries.push(Entry(name.to_owned(), kind, size, created, modified, icon));
             }
         }
         Ok(entries)
