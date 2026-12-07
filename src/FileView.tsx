@@ -47,7 +47,7 @@ export function FileView(p: Props) {
     [rect, setRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
   const box = useRef<{ x: number; y: number; previous: Set<string> } | null>(null)
   const cols = grid ? Math.max(1, Math.floor(viewport.w / 124)) : 1,
-    rowHeight = grid ? 98 : 35
+    rowHeight = grid ? 108 : 35
   const count = Math.ceil(p.rows.length / cols),
     start = Math.max(0, Math.min(count - 1, Math.floor(viewport.top / rowHeight) - 5)),
     end = Math.min(count, Math.ceil((viewport.top + viewport.h) / rowHeight) + 5)
