@@ -98,10 +98,10 @@ export function Details({
       void host
         .folderInfo(path)
         .then((r) => {
-          if (active) setFolder(r)
+          if (active) setFolder(r.unavailable ? null : r)
         })
-        .catch((e) => {
-          if (active) setError(errorMessage(e))
+        .catch(() => {
+          if (active) setFolder(null)
         })
     return () => {
       active = false

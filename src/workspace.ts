@@ -183,7 +183,10 @@ export const host = {
   measure: (paths: string[]) =>
     invoke<number | null>('measure_selection', { paths, generation: ++measurement }),
   folderInfo: (path: string) =>
-    request<{ folders: number; files: number; sample: string[] }>('folderInfo', { path }),
+    request<{ folders: number; files: number; sample: string[]; unavailable?: boolean }>(
+      'folderInfo',
+      { path },
+    ),
   view: (path: string) => request<View | null>('view', { path }),
   saveView: (path: string, view: Partial<View>) => request<void>('saveView', { path, view }),
   volumes: () => request<unknown>('volumes').then((raw) => normalizeVolumes(raw, hostPlatform)),

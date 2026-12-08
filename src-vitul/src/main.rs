@@ -173,10 +173,19 @@ async fn file_request(app: AppHandle, operation: String, args: Value) -> Result<
             "legacyWordPreview" => platform::legacy_word_preview(&app, &access_path(&args)?),
             "thumbnail" => platform::thumbnail(&app, &access_path(&args)?),
             "folderInfo" => {
-                let rows = directory::list(&access_path(&args)?)?;
+                let path = access_path(&args)?;
+                let (rows, unavailable) = match directory::list(&path) {
+                    Ok(rows) => (rows, false),
+                    Err(_) => (Vec::new(), true),
+                };
                 let count = rows.iter().filter(|r| r.is_dir()).count();
                 let sample: Vec<_> = rows.iter().take(8).map(|e| &e.0).collect();
-                Ok(json!({"folders":count,"files":rows.len()-count,"sample":sample}))
+                Ok(json!({
+                    "folders": count,
+                    "files": rows.len() - count,
+                    "sample": sample,
+                    "unavailable": unavailable,
+                }))
             }
             "preferences" => state.database.preferences(),
             "savePreferences" => {
