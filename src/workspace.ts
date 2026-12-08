@@ -59,11 +59,34 @@ export const sizeText = (n: number) =>
 export interface AgentConfig {
   modelId: string
 }
+export interface VolumeMount {
+  path: string
+  ejectable: boolean
+}
+/** Accept legacy startup JSON (`string[]`) and `{ path, ejectable }[]`. */
+export function normalizeVolumes(raw: unknown, platform = ''): VolumeMount[] {
+  if (!Array.isArray(raw)) return []
+  const out: VolumeMount[] = []
+  const legacyEjectable = platform !== 'windows'
+  for (const item of raw) {
+    if (typeof item === 'string') {
+      out.push({ path: item, ejectable: legacyEjectable })
+      continue
+    }
+    if (item && typeof item === 'object' && typeof (item as VolumeMount).path === 'string') {
+      const mount = item as VolumeMount
+      out.push({ path: mount.path, ejectable: mount.ejectable === true })
+    }
+  }
+  return out
+}
+
+let hostPlatform = ''
 export interface Startup {
   home: string
   platform: string
   quick: { name: string; path: string }[]
-  volumes: string[]
+  volumes: VolumeMount[]
 }
 export interface View {
   viewMode: 'list' | 'grid'
@@ -115,7 +138,11 @@ export const host = {
       cancel: () => request<void>('cancelShareScan', { generation }),
     }
   },
-  startup: () => request<Startup>('startup'),
+  startup: async () => {
+    const boot = await request<Omit<Startup, 'volumes'> & { volumes?: unknown }>('startup')
+    hostPlatform = boot.platform
+    return { ...boot, volumes: normalizeVolumes(boot.volumes, boot.platform) }
+  },
   preferences: () => request<Preferences>('preferences'),
   savePreferences: (patch: Partial<Preferences>) => request<void>('savePreferences', { patch }),
   list: async (path: string): Promise<Entry[]> => {
@@ -159,7 +186,7 @@ export const host = {
     request<{ folders: number; files: number; sample: string[] }>('folderInfo', { path }),
   view: (path: string) => request<View | null>('view', { path }),
   saveView: (path: string, view: Partial<View>) => request<void>('saveView', { path, view }),
-  volumes: () => request<string[]>('volumes'),
+  volumes: () => request<unknown>('volumes').then((raw) => normalizeVolumes(raw, hostPlatform)),
   openFile: (path: string) => request('open_file', { path }),
   reveal: (path: string) => request('reveal', { path }),
   openUrl,

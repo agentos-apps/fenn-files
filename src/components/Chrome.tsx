@@ -179,7 +179,7 @@ export function Sidebar({
   addFavorite: () => void
 }) {
   const t = useT()
-  function location(path: string, label: string, icon: ReactNode, volume = false) {
+  function location(path: string, label: string, icon: ReactNode, ejectable = false) {
     return (
       <div
         key={path}
@@ -201,7 +201,7 @@ export function Sidebar({
           <span>{label}</span>
           {prefs.home === path && <Pin className="default-pin" />}
         </button>
-        {volume && (
+        {ejectable && (
           <Tool label={t('Eject', '弹出')} onClick={() => eject(path)}>
             <ArrowUpFromLine />
           </Tool>
@@ -252,13 +252,15 @@ export function Sidebar({
           prefs.favorites.map((p) => location(p, basename(p), <Folder />)),
           true,
         )}
-        {start.volumes.length > 0 && (
+        {(start.volumes?.length ?? 0) > 0 && (
           <section className="sidebar-section">
             <div className="side-heading static">
               <HardDrive />
               {t('Volumes', '磁盘')}
             </div>
-            {start.volumes.map((p) => location(p, basename(p), <Disc3 />, true))}
+            {start.volumes.map((v) =>
+              location(v.path, basename(v.path), <Disc3 />, v.ejectable),
+            )}
           </section>
         )}
       </div>

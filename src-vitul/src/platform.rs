@@ -15,7 +15,12 @@ use std::{
 use tauri::{AppHandle, Manager, Url};
 use tauri_plugin_opener::OpenerExt;
 
-pub fn volumes() -> Vec<PathBuf> {
+struct VolumeEntry {
+    path: PathBuf,
+    ejectable: bool,
+}
+
+fn volume_paths() -> Vec<PathBuf> {
     #[cfg(target_os = "macos")]
     return std::fs::read_dir("/Volumes")
         .into_iter()
@@ -41,6 +46,93 @@ pub fn volumes() -> Vec<PathBuf> {
                 .map(|e| e.path())
         })
         .collect();
+}
+
+fn volume_is_ejectable(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Storage::FileSystem::{
+            GetDriveTypeW, DRIVE_CDROM, DRIVE_RAMDISK, DRIVE_REMOVABLE,
+        };
+        let Some(text) = path.to_str() else {
+            return false;
+        };
+        let mut chars = text.chars();
+        let Some(letter) = chars.next() else {
+            return false;
+        };
+        if chars.next() != Some(':') {
+            return false;
+        }
+        let root = format!("{}:\\", letter.to_uppercase());
+        let wide: Vec<u16> = root.encode_utf16().chain(std::iter::once(0)).collect();
+        let kind = unsafe { GetDriveTypeW(wide.as_ptr()) };
+        return kind == DRIVE_REMOVABLE || kind == DRIVE_CDROM || kind == DRIVE_RAMDISK;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        true
+    }
+}
+
+pub fn volumes() -> Vec<Value> {
+    volume_paths()
+        .into_iter()
+        .map(|path| {
+            let ejectable = volume_is_ejectable(&path);
+            json!({ "path": path.display().to_string(), "ejectable": ejectable })
+        })
+        .collect()
+}
+
+fn find_volume(path: &Path) -> Option<VolumeEntry> {
+    let target = normalize_volume_path(path).unwrap_or_else(|| path.to_path_buf());
+    volume_paths()
+        .into_iter()
+        .find(|candidate| {
+            normalize_volume_path(candidate).as_ref() == Some(&target)
+                || candidate == &target
+                || candidate == path
+        })
+        .map(|candidate| VolumeEntry {
+            path: candidate.clone(),
+            ejectable: volume_is_ejectable(&candidate),
+        })
+}
+
+fn normalize_volume_path(path: &Path) -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        let text = path.to_str()?;
+        let mut chars = text.chars();
+        let letter = chars.next()?;
+        if chars.next()? != ':' {
+            return None;
+        }
+        return Some(PathBuf::from(format!("{}:\\", letter.to_uppercase())));
+    }
+    #[cfg(not(windows))]
+    {
+        std::fs::canonicalize(path).ok()
+    }
+}
+
+#[cfg(windows)]
+fn eject_windows_drive(path: &Path) -> Result<()> {
+    let text = path.to_str().ok_or("Invalid drive path")?;
+    let letter = text.chars().next().ok_or("Invalid drive path")?;
+    let script = format!(
+        "$item = (New-Object -ComObject Shell.Application).Namespace(17).ParseName('{letter}:');
+if ($null -eq $item) {{ throw 'Drive not found' }}
+$item.InvokeVerb('Eject')"
+    );
+    run(Command::new("powershell").args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        &script,
+    ]))
 }
 
 #[cfg(target_os = "macos")]
@@ -178,17 +270,18 @@ pub fn system(app: &AppHandle, op: &str, path: &Path, application: Option<&str>)
             }
         }
         "eject" => {
-            if !volumes().iter().any(|p| p == path) {
-                return Err("Select a mounted volume".into());
+            let volume = find_volume(path).ok_or("Select a mounted volume")?;
+            if !volume.ejectable {
+                return Err("This drive cannot be ejected".into());
             }
             #[cfg(target_os = "macos")]
-            if run(Command::new("/usr/sbin/diskutil").arg("eject").arg(path)).is_err() {
-                run(Command::new("/usr/sbin/diskutil").arg("unmount").arg(path))?;
+            if run(Command::new("/usr/sbin/diskutil").arg("eject").arg(&volume.path)).is_err() {
+                run(Command::new("/usr/sbin/diskutil").arg("unmount").arg(&volume.path))?;
             }
             #[cfg(target_os = "linux")]
-            run(Command::new("gio").arg("mount").arg("-u").arg(path))?;
+            run(Command::new("gio").arg("mount").arg("-u").arg(&volume.path))?;
             #[cfg(windows)]
-            return Err("Eject the drive from Windows Explorer".into());
+            eject_windows_drive(&volume.path)?;
         }
         _ => return Err("Unknown system operation".into()),
     }
