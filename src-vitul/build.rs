@@ -7,7 +7,9 @@ fn main() {
     let mut runtime: Value =
         serde_json::from_slice(&fs::read(root_config).expect("Read Vitul config"))
             .expect("Parse Vitul config");
-    runtime.as_object_mut().unwrap().remove("schemaVersion");
+    let config = runtime.as_object_mut().unwrap();
+    config.remove("schemaVersion");
+    config.remove("agentos");
     if let Some(dist) = runtime["build"]["frontendDist"].as_str() {
         runtime["build"]["frontendDist"] = format!("../{dist}").into();
     }

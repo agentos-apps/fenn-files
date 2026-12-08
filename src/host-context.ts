@@ -51,10 +51,23 @@ function trustedParent(event: MessageEvent<unknown>): boolean {
   }
 }
 
+// Reserve space only while the host draws its controls over the app.
+function applyWindowTitleBar(value: unknown) {
+  if (import.meta.env.MODE !== 'agentos') return
+  const actual = value && typeof value === 'object' && 'actualMode' in value ? value.actualMode : null
+  document.documentElement.toggleAttribute('data-agentos-overlay', actual === 'overlay')
+}
+try {
+  applyWindowTitleBar(JSON.parse(params.get('windowTitleBar') ?? 'null'))
+} catch {
+  // Older hosts can send the context after mounting.
+}
+
 function onMessage(event: MessageEvent<unknown>) {
   if (!event.data || typeof event.data !== 'object') return
   const value = event.data as Record<string, unknown>
   const parent = trustedParent(event)
+  if (value.type === 'shell:window-context' && parent) applyWindowTitleBar(value.windowTitleBar)
   if (value.type === 'shell:theme' && parent && theme(value.appearance)) {
     hosted = true
     apply({ ...context, theme: theme(value.appearance)! })
@@ -69,6 +82,7 @@ function onMessage(event: MessageEvent<unknown>) {
     (value.schemaVersion === undefined || value.schemaVersion === 1)
   ) {
     hosted = true
+    applyWindowTitleBar(value.windowTitleBar)
     apply({
       locale: locale(value.locale) ?? context.locale,
       theme: theme(value.theme) ?? context.theme,

@@ -149,6 +149,9 @@ select:focus-visible {
   background: var(--chrome);
   box-shadow: inset 0 -1px var(--line);
 }
+:root[data-agentos-overlay] .titlebar {
+  padding-left: 124px;
+}
 .titlebar.mac {
   padding-left: 86px;
 }
