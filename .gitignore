@@ -33,3 +33,4 @@ dist-ssr
 *.tsbuildinfo
 
 /src-vitul/icons/icon.icns.vitul.json
+/dist-agentos/

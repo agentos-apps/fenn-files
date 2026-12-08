@@ -12,7 +12,7 @@ export interface Tabs {
   closed: Tab[]
 }
 export const makeTab = (path: string): Tab => ({
-  id: crypto.randomUUID(),
+  id: (crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('')),
   history: [path],
   index: 0,
   filter: '',

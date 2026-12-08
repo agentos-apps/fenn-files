@@ -123,9 +123,11 @@ export type ShareManifest = {
   skippedEntries: number
   adjustsNames: boolean
 }
+export const hosted = import.meta.env?.MODE === 'agentos'
+const hostedFiles = () => import('./agentos/files')
 export const desktop = isTauri()
 export const request = <T>(operation: string, args: Record<string, unknown> = {}) =>
-  invoke<T>('file_request', { operation, args })
+  hosted ? hostedFiles().then(f => f.operation(operation, args) as Promise<T>) : invoke<T>('file_request', { operation, args })
 const decoder = new TextDecoder()
 let measurement = Date.now() * 1000
 let shareScan = Date.now() * 1000
@@ -146,11 +148,18 @@ export const host = {
   preferences: () => request<Preferences>('preferences'),
   savePreferences: (patch: Partial<Preferences>) => request<void>('savePreferences', { patch }),
   list: async (path: string): Promise<Entry[]> => {
+    if (hosted) return (await hostedFiles()).list(path)
     const data = await invoke<ArrayBuffer | number[]>('list_folder', { path })
     return JSON.parse(decoder.decode(data instanceof ArrayBuffer ? data : new Uint8Array(data)))
   },
-  delta: (path: string, names: string[]) => invoke<[string, Entry | null][]>('folder_delta', { path, names }),
+  delta: (path: string, names: string[]) => hosted ? hostedFiles().then(f => f.delta(path, names)) : invoke<[string, Entry | null][]>('folder_delta', { path, names }),
   watch: async (path: string, onChange: (e: Change) => void) => {
+    if (hosted) {
+      const refresh = () => { if (!document.hidden) onChange({ rescan: true, names: [] }) }
+      const timer = setInterval(refresh, 5000)
+      window.addEventListener('focus', refresh)
+      return async () => { clearInterval(timer); window.removeEventListener('focus', refresh) }
+    }
     const id = crypto.randomUUID(),
       events = new Channel<Change>()
     events.onmessage = onChange
@@ -166,7 +175,7 @@ export const host = {
   stat: (path: string) => request<Entry>('stat', { path }),
   readText: (path: string) =>
     request<{ content: string; truncated: boolean }>('read', { path, max_bytes: 256 * 1024, preview: true }),
-  asset: async (path: string) => convertFileSrc(await request<string>('asset', { path })),
+  asset: async (path: string) => hosted ? (await import('./agentos/runtime')).api.fileManagerMediaUrl(path) as string : convertFileSrc(await request<string>('asset', { path })),
   legacyWordPreview: async (path: string) => {
     const converted = await request<string | null>('legacyWordPreview', { path })
     return converted ? convertFileSrc(converted) : null
@@ -181,7 +190,7 @@ export const host = {
       { path },
     ),
   measure: (paths: string[]) =>
-    invoke<number | null>('measure_selection', { paths, generation: ++measurement }),
+    hosted ? hostedFiles().then(async f => (await Promise.all(paths.map(p => f.operation('stat', { path: p }) as Promise<Entry>))).reduce((acc, e) => acc + e[2], 0)) : invoke<number | null>('measure_selection', { paths, generation: ++measurement }),
   folderInfo: (path: string) =>
     request<{ folders: number; files: number; sample: string[]; unavailable?: boolean }>(
       'folderInfo',
@@ -194,7 +203,7 @@ export const host = {
   reveal: (path: string) => request('reveal', { path }),
   openUrl,
   pick: (folder: boolean, image = false) =>
-    open({
+    hosted ? hostedFiles().then(f => f.pick(folder, image)) : open({
       directory: folder,
       multiple: false,
       filters: image

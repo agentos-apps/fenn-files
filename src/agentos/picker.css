@@ -1,0 +1,50 @@
+.fenn-picker .sidebar {
+  width: clamp(110px, 21vw, 230px);
+  flex: none;
+}
+.picker-files {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.picker-actions,
+.picker-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.picker-search input {
+  min-width: 0;
+  width: 8em;
+}
+.picker-actions {
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  flex: none;
+}
+.picker-actions button,
+.picker-actions input {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 12px;
+}
+.picker-actions button.primary {
+  background: var(--accent);
+  color: white;
+}
+.picker-actions input {
+  min-width: 0;
+  flex: 1;
+}
+.fenn-picker .path-bar input {
+  width: 100%;
+}
+@media (max-width: 520px) {
+  .fenn-picker .sidebar {
+    display: none;
+  }
+  .picker-search input {
+    width: 4em;
+  }
+}

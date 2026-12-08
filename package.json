@@ -8,7 +8,8 @@
     "build": "pnpm check && node scripts/office-assets.mjs && vite build",
     "preview": "vite preview",
     "vitul": "node scripts/vitul.mjs",
-    "check": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit"
+    "check": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "build:agentos": "pnpm check && node scripts/office-assets.mjs && vite build --mode agentos --outDir dist-agentos --target esnext"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

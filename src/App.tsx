@@ -75,6 +75,7 @@ import {
   basename,
   defaultView,
   desktop,
+  hosted,
   errorMessage,
   host,
   isDir,
@@ -139,6 +140,18 @@ export default function App() {
     applyAppearance(effective)
     document.documentElement.lang = zh ? 'zh-CN' : 'en'
   }, [effective, zh])
+  useEffect(() => {
+    if (!hosted || !startup) return
+    const publish = () => void import('./agentos/runtime').then(({ sdk }) => sdk.postHostMessage({
+      type: 'fenn:file-manager-state', source: 'fenn-files', locale: zh ? 'zh' : 'en', favorites: prefs.favorites,
+    }))
+    const requested = (event: MessageEvent) => {
+      if (event.source === window.parent && event.data?.type === 'fenn:file-manager-state-request') publish()
+    }
+    publish()
+    window.addEventListener('message', requested)
+    return () => window.removeEventListener('message', requested)
+  }, [startup, zh, prefs.favorites])
   useLayoutEffect(() => {
     const root = document.documentElement
     const syncWindowFocus = () => root.toggleAttribute('data-window-inactive', !document.hasFocus())
@@ -153,11 +166,16 @@ export default function App() {
   }, [])
   useEffect(() => {
     let active = true
-    if (!desktop) {
+    if (!desktop && !hosted) {
       setError('Open Fenn Files with the Vitul desktop host.')
       return
     }
-    const boot = host.startup()
+    const boot = host.startup().then(async (v) => {
+      const params = new URLSearchParams(location.search)
+      const initial = hosted && (params.get('path') || params.get('initialPath'))
+      if (initial) setInitialFolder(await resolveStartupFolder(v.home, initial))
+      return v
+    })
     const saved = host
       .preferences()
       .then((prefs) => {
@@ -174,7 +192,7 @@ export default function App() {
         if (!active) return
         setStartup(v)
         const preferred = await saved
-        if (!active || !preferred || edited.current.home !== undefined) return
+        if (!active || !preferred || edited.current.home !== undefined || (hosted && /[?&](?:initialPath|path)=/.test(location.search))) return
         const folder = await resolveStartupFolder(v.home, preferred)
         if (active && edited.current.home === undefined) setInitialFolder(folder)
       })
@@ -269,7 +287,7 @@ function Explorer({
   const [draft, setDraft] = useState(''),
     draftRef = useRef<HTMLTextAreaElement>(null),
     [attachments, setAttachments] = useState<Attachment[]>([])
-  const { connection, reconnect } = useAgentConnection(desktop)
+  const { connection, reconnect } = useAgentConnection(desktop || hosted)
   const sdk = connection.status === 'connected' ? connection.sdk : null,
     [models, setModels] = useState<ModelInfo[] | null>(null)
   const selectedModel = models?.find((m) => m.id === prefs.modelId)
@@ -765,6 +783,10 @@ function Explorer({
     items.push(item(t('Properties', '属性'), () => inspect('property'), <Info />))
     at(e, items)
   }
+  function toggleTerminal() {
+    if (hosted) void request('open_in_terminal', { path: cwd }).catch(fail)
+    else setTerminal(!terminal)
+  }
   function more(e: MouseEvent) {
     at(e, [
       item(t('New Folder…', '新建文件夹…'), () => make(true), <FolderPlus />),
@@ -785,7 +807,7 @@ function Explorer({
         prefs.hidden ? <Check /> : <EyeOff />,
         { line: true },
       ),
-      item(t('Terminal', '终端'), () => setTerminal(!terminal), <TerminalSquare />),
+      item(t('Terminal', '终端'), toggleTerminal, <TerminalSquare />),
       item(t('Settings', '设置'), settings, <Settings2 />),
     ])
   }
@@ -1201,7 +1223,7 @@ function Explorer({
               </span>
               <span className="grow" />
               <TransferStatus sharing={sharing} fail={fail} />
-              <Tool label={t('Terminal', '终端')} pressed={terminal} onClick={() => setTerminal(!terminal)}>
+              <Tool label={t('Terminal', '终端')} pressed={terminal} onClick={toggleTerminal}>
                 <TerminalSquare />
               </Tool>
               <Tool

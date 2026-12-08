@@ -89,7 +89,7 @@ export default function OfficePreview({ path, inspector = false, entry }: Previe
         if (!active) return
         client = ViewerClient.create({
           adapters: [createOfficeAdapter()],
-          assetBaseUrl: new URL('./vendor/zrimo/', window.location.href),
+          assetBaseUrl: new URL(import.meta.env.MODE === 'agentos' ? './assets/vendor/zrimo/' : './vendor/zrimo/', window.location.href),
         })
         const documentViewer = client.createViewer({ container, layout: 'continuous', fit: 'width' })
         viewer.current = documentViewer

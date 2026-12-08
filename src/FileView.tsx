@@ -241,6 +241,17 @@ export function FileView(p: Props) {
                         ? Array.from(p.selected, (n) => join(p.path, n))
                         : [path]
                       e.dataTransfer.setData(dragType, JSON.stringify(selected))
+                      if (import.meta.env.MODE === 'agentos') {
+                        const files = selected.map(path => {
+                          const name = path.slice(path.lastIndexOf('/') + 1)
+                          const entry = p.rows.find(candidate => candidate[0] === name)
+                          return { path, name, kind: entry && isDir(entry) ? 'directory' : 'file', size: entry?.[2] }
+                        })
+                        const data = JSON.stringify({type:'fenn:file-drag', source:'fenn-files', version:1, files})
+                        e.dataTransfer.setData('application/x-fenn-files+json', data)
+                        e.dataTransfer.setData('application/vnd.fenn.files+json', data)
+                        e.dataTransfer.setData('text/plain', selected.join('\n'))
+                      }
                       e.dataTransfer.effectAllowed = 'copyMove'
                     }}
                     onDragOver={(e) => {
