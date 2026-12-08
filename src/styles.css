@@ -1150,6 +1150,9 @@ select:focus-visible {
 .details {
   padding: 16px;
 }
+.detail-head {
+  flex-shrink: 0;
+}
 .detail-icon {
   display: grid;
   place-items: center;
@@ -1163,8 +1166,24 @@ select:focus-visible {
   font-weight: 600;
   overflow-wrap: anywhere;
   text-align: center;
-  margin-bottom: 20px;
+  margin: 0 0 20px;
   font-size: 16px;
+}
+.detail-head + dl {
+  margin-top: 0;
+}
+.detail-placeholder-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: -10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.detail-placeholder-status svg {
+  width: 14px;
+  height: 14px;
 }
 .details dt {
   color: var(--muted);
@@ -1261,6 +1280,11 @@ select:focus-visible {
   width: 100%;
   max-height: 100%;
   object-fit: contain;
+}
+.audio-preview {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
 }
 .text-preview {
   white-space: pre-wrap;

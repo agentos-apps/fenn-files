@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DocumentViewer, ViewerClient } from '@zrimo/viewer'
 import { PreviewPlaceholder } from './components/PreviewPlaceholder'
+import { PreviewScroll } from './components/PreviewScroll'
+import type { PreviewContext } from './previewKind'
 import { useT } from './i18n'
 import { basename, host } from './workspace'
 
@@ -8,8 +10,11 @@ type PreviewState =
   | { status: 'loading' | 'unavailable' }
   | { status: 'ready'; sheets: readonly string[] }
 
-export default function OfficePreview({ path }: { path: string }) {
+export default function OfficePreview({ path, inspector = false, entry }: PreviewContext) {
   const t = useT()
+  const placeholder = (loading?: boolean) => (
+    <PreviewPlaceholder path={path} loading={loading} inspector={inspector} entry={entry} />
+  )
   const viewport = useRef<HTMLDivElement>(null)
   const viewer = useRef<DocumentViewer | null>(null)
   const [state, setState] = useState<PreviewState>({ status: 'loading' })
@@ -117,8 +122,9 @@ export default function OfficePreview({ path }: { path: string }) {
     }
   }, [path])
 
-  if (state.status === 'unavailable') return <PreviewPlaceholder path={path} />
-  return (
+  if (state.status === 'unavailable') return placeholder()
+
+  const officeBody = (
     <div className="office-preview" aria-label={t('Office Preview', 'Office 预览')}>
       {state.status === 'ready' && state.sheets.length > 1 && (
         <select
@@ -147,13 +153,11 @@ export default function OfficePreview({ path }: { path: string }) {
             ref={viewport}
             style={{ visibility: state.status === 'ready' ? 'visible' : 'hidden' }}
           />
-          {state.status === 'loading' && (
-            <div className="office-placeholder">
-              <PreviewPlaceholder path={path} loading />
-            </div>
-          )}
+          {state.status === 'loading' && <div className="office-placeholder">{placeholder(true)}</div>}
         </>
       )}
     </div>
   )
+
+  return <PreviewScroll enabled={inspector}>{officeBody}</PreviewScroll>
 }

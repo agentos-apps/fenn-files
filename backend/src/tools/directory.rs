@@ -5,7 +5,12 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-/// Compact wire format: name, kind (file, directory, link, directory link), bytes, birth and modification times, optional alias icon hint (target basename).
+/// Finder alias (macOS); link bits are usually also set.
+pub const KIND_ALIAS: u8 = 4;
+/// Shell `.lnk` (Windows); link bits are usually also set.
+pub const KIND_SHORTCUT: u8 = 8;
+
+/// Compact wire format: name, kind (file, directory, link, directory link, alias/shortcut bits), bytes, birth and modification times, optional icon hint (target basename).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Entry(pub String, pub u8, pub u64, pub i64, pub i64, #[serde(default)] pub String);
 
@@ -35,7 +40,9 @@ pub fn entry(path: &Path) -> io::Result<Entry> {
     let kind = u8::from(directory) | (u8::from(link) << 1);
     #[cfg(target_os = "macos")]
     let (kind, icon) = crate::tools::macos_alias::enrich_kind_and_icon(path, kind, size);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    let (kind, icon) = crate::tools::windows_lnk::enrich_kind_and_icon(path, kind, size);
+    #[cfg(not(any(target_os = "macos", windows)))]
     let icon = String::new();
     Ok(Entry(
         name.into(),
@@ -103,7 +110,9 @@ pub fn selection_size(paths: &[PathBuf], cancelled: impl Fn() -> bool) -> io::Re
 pub fn resolve_navigation_path(path: &Path) -> PathBuf {
     #[cfg(target_os = "macos")]
     return crate::tools::macos_alias::resolve_for_navigation(path);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    return crate::tools::windows_lnk::resolve_for_navigation(path);
+    #[cfg(not(any(target_os = "macos", windows)))]
     path.to_path_buf()
 }
 
@@ -223,13 +232,13 @@ mod bulk {
                 } else {
                     0
                 };
+                let child_path = path.join(name);
                 #[cfg(target_os = "macos")]
-                let (kind, icon) = crate::tools::macos_alias::enrich_kind_and_icon(
-                    &path.join(name),
-                    kind,
-                    size,
-                );
-                #[cfg(not(target_os = "macos"))]
+                let (kind, icon) =
+                    crate::tools::macos_alias::enrich_kind_and_icon(&child_path, kind, size);
+                #[cfg(windows)]
+                let (kind, icon) = crate::tools::windows_lnk::enrich_kind_and_icon(&child_path, kind, size);
+                #[cfg(not(any(target_os = "macos", windows)))]
                 let icon = String::new();
                 entries.push(Entry(name.to_owned(), kind, size, created, modified, icon));
             }

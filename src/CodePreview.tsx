@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { Check, Copy, WrapText } from 'lucide-react'
 import { PreviewPlaceholder } from './components/PreviewPlaceholder'
+import { PreviewScroll } from './components/PreviewScroll'
+import type { PreviewContext } from './previewKind'
 import { useT } from './i18n'
 import { basename, host } from './workspace'
 
@@ -54,18 +56,19 @@ const maxHighlightLength = 120000
 export function CodePreview({
   path,
   language: [, grammar, label],
-}: {
-  path: string
-  language: NonNullable<ReturnType<typeof codeLanguage>>
-}) {
+  inspector = false,
+  entry,
+}: PreviewContext & { language: NonNullable<ReturnType<typeof codeLanguage>> }) {
   const t = useT()
   const [source, setSource] = useState<{ text: string; truncated: boolean } | null>(null)
+  const [loading, setLoading] = useState(true)
   const [highlighted, setHighlighted] = useState<string[] | null>(null)
   const [wrap, setWrap] = useState(false)
   const [copyState, setCopyState] = useState<'copied' | 'error' | null>(null)
 
   useEffect(() => {
     let active = true
+    setLoading(true)
     void host
       .readText(path)
       .then(({ content, truncated }) => {
@@ -78,7 +81,12 @@ export function CodePreview({
         }
         setSource({ text: content, truncated })
       })
-      .catch(() => {})
+      .catch(() => {
+        if (active) setSource(null)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
     return () => {
       active = false
     }
@@ -98,7 +106,7 @@ export function CodePreview({
     }
   }, [grammar, lines, source])
 
-  if (!source) return <PreviewPlaceholder path={path} />
+  if (!source) return <PreviewPlaceholder path={path} loading={loading} inspector={inspector} entry={entry} />
 
   function copy() {
     if (!source) return
@@ -106,7 +114,7 @@ export function CodePreview({
     void writeText(source.text).then(() => setCopyState('copied'), () => setCopyState('error'))
   }
 
-  return (
+  const pane = (
     <section className="code-preview">
       <div className="code-preview-toolbar">
         <span>{label === 'Patterns' ? t('Patterns', '匹配规则') : label}</span>
@@ -150,4 +158,5 @@ export function CodePreview({
       </span>
     </section>
   )
+  return <PreviewScroll enabled={inspector}>{pane}</PreviewScroll>
 }

@@ -14,7 +14,8 @@ import {
 } from 'lucide-react'
 import { isImage } from './workspace'
 export const isAudio = (p: string) => /\.(mp3|m4a|aac|ogg|opus|wav|flac|aiff)$/i.test(p)
-export const isVideo = (p: string) => /\.(mp4|m4v|mov|webm|mkv|avi|ogv)$/i.test(p)
+export const isVideo = (p: string) => /\.(mp4|m4v|mov|webm|mkv|avi|ogv|wmv)$/i.test(p)
+export const isInstallerPackage = (p: string) => /\.(dmg|pkg|msi|exe|deb|rpm|apk|ipa)$/i.test(p)
 export const isText = (p: string) =>
   /\.(txt|md|markdown|csv|tsv|log|json|ya?ml|toml|xml|ini|conf|env|css|s?css|less|html?|jsx?|tsx?|mjs|cjs|c|cc|cpp|h|hpp|m|mm|swift|dart|rs|py|go|java|kt|sh|zsh|bash|rb|php|sql|vue|svelte|lock|gitignore)$/i.test(
     p,
@@ -65,7 +66,7 @@ export function EntryIcon({ path, directory = false }: { path: string; directory
   } else if (/\.(pdf|doc[xm]?|txt|rtf|md|pages)$/i.test(path)) {
     Icon = FileText
     color = /\.pdf$/i.test(path) ? 'pdf' : 'text'
-  } else if (/\.(dmg|pkg|msi|exe)$/i.test(path)) {
+  } else if (isInstallerPackage(path)) {
     Icon = Package
     color = 'package'
   }

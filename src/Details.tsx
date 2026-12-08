@@ -1,9 +1,22 @@
 import { useEffect, useState } from 'react'
 import { Folder, Info, MousePointer2 } from 'lucide-react'
 import { useT } from './i18n'
-import { EntryIcon } from './FileIcon'
+import { DetailHead } from './components/DetailHead'
 import { FilePreview } from './Preview'
-import { basename, entryIconPath, errorMessage, host, isDir, join, sizeText, type Entry } from './workspace'
+import {
+  basename,
+  entryIconPath,
+  errorMessage,
+  host,
+  isAlias,
+  isDir,
+  isShellLink,
+  isShortcut,
+  join,
+  sizeText,
+  type Entry,
+} from './workspace'
+
 export function Details({
   mode,
   cwd,
@@ -22,6 +35,7 @@ export function Details({
     path = single ? join(cwd, single[0]) : cwd
   const [folder, setFolder] = useState<{ folders: number; files: number; sample: string[] } | null>(null),
     [error, setError] = useState('')
+  const [linkTarget, setLinkTarget] = useState<string | null | undefined>(undefined)
   const [bytes, setBytes] = useState<number | null | undefined>()
   useEffect(() => {
     if (mode !== 'property') return
@@ -48,6 +62,25 @@ export function Details({
   const measured = bytes === undefined ? '…' : bytes === null ? '—' : sizeText(bytes)
   const [current, setCurrent] = useState<Entry | null>(null)
   useEffect(() => {
+    if (mode !== 'property' || !single || !isShellLink(single)) {
+      setLinkTarget(undefined)
+      return
+    }
+    let active = true
+    setLinkTarget(undefined)
+    void host
+      .resolve(cwd, single[0])
+      .then((r) => {
+        if (active) setLinkTarget(r.path)
+      })
+      .catch(() => {
+        if (active) setLinkTarget(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [mode, cwd, single?.[0], single?.[1], revision])
+  useEffect(() => {
     let active = true
     setFolder(null)
     setError('')
@@ -61,7 +94,7 @@ export function Details({
         .catch((e) => {
           if (active) setError(errorMessage(e))
         })
-    if (single && isDir(single) && mode === 'preview')
+    if (single && isDir(single) && !isShellLink(single) && mode === 'preview')
       void host
         .folderInfo(path)
         .then((r) => {
@@ -74,6 +107,7 @@ export function Details({
       active = false
     }
   }, [path, mode, single?.[4], revision, selection.length, cwd])
+
   if (mode === 'preview' && (!single || selection.length > 1))
     return (
       <div className="empty-state inspector-empty">
@@ -81,24 +115,27 @@ export function Details({
         <strong>{t('Select a File to Preview', '选择一个文件以预览')}</strong>
       </div>
     )
-  if (mode === 'preview' && single && !isDir(single))
+  if (mode === 'preview' && single && !isDir(single) && !isShellLink(single))
     return (
-      <div className="preview-scroll" key={path}>
-        <FilePreview key={path + single[4] + ':' + revision} path={path} codeViewer />
-      </div>
+      <FilePreview key={path + single[4] + ':' + revision} path={path} entry={single} codeViewer inspector />
     )
+
   const row = single ?? current,
     multiple = selection.length > 1
-  const type = (e: Entry) =>
-    e[5]
+
+  const entryKind = (e: Entry) =>
+    isAlias(e)
       ? t('Alias', '替身')
-      : e[1] >= 2
-      ? t('Symbolic Link', '符号链接')
-      : isDir(e)
-        ? t('Folder', '文件夹')
-        : entryIconPath(e).includes('.')
-          ? entryIconPath(e).split('.').pop()!.toUpperCase() + ' ' + t('File', '文件')
-          : t('File', '文件')
+      : isShortcut(e)
+        ? t('Shortcut', '快捷方式')
+        : (e[1] & 2) !== 0
+          ? t('Symbolic Link', '符号链接')
+          : isDir(e)
+            ? t('Folder', '文件夹')
+            : entryIconPath(e).includes('.')
+              ? entryIconPath(e).split('.').pop()!.toUpperCase() + ' ' + t('File', '文件')
+              : t('File', '文件')
+
   const pairs: [string, string][] = []
   if (mode === 'property') {
     pairs.push([t('Location', '位置'), path])
@@ -110,7 +147,10 @@ export function Details({
       )
     } else if (row) {
       pairs.push(
-        [t('Kind', '类型'), type(row)],
+        [t('Kind', '类型'), entryKind(row)],
+        ...(isShellLink(row)
+          ? [[t('Target', '目标'), linkTarget === undefined ? '…' : linkTarget ?? '—'] as [string, string]]
+          : []),
         [t('Size', '大小'), isDir(row) ? measured : sizeText(row[2])],
         [t('Created', '创建时间'), row[3] ? new Date(row[3]).toLocaleString() : '—'],
         [t('Modified', '修改时间'), row[4] ? new Date(row[4]).toLocaleString() : '—'],
@@ -122,14 +162,21 @@ export function Details({
         ])
     }
   }
+
+  const title = multiple ? t(selection.length + ' items', selection.length + ' 个项目') : basename(path)
+
   return (
     <div className="details">
-      <div className="detail-icon">
-        {multiple ? <Info /> : (
-          <EntryIcon path={row ? entryIconPath(row) : path} directory={!row || isDir(row)} />
-        )}
-      </div>
-      <h3>{multiple ? t(selection.length + ' items', selection.length + ' 个项目') : basename(path)}</h3>
+      {multiple ? (
+        <div className="detail-head">
+          <div className="detail-icon">
+            <Info />
+          </div>
+          <h3>{title}</h3>
+        </div>
+      ) : (
+        <DetailHead path={path} title={title} entry={row ?? undefined} />
+      )}
       {error && <p className="error">{error}</p>}
       {pairs.length > 0 && (
         <dl>

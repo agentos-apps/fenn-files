@@ -12,9 +12,14 @@ export type Entry = [
   modified: number,
   iconName?: string,
 ]
+export const KIND_ALIAS = 4
+export const KIND_SHORTCUT = 8
 export const isDir = (row: Entry) => (row[1] & 1) !== 0
+export const isAlias = (row: Entry) => (row[1] & KIND_ALIAS) !== 0
+export const isShortcut = (row: Entry) => (row[1] & KIND_SHORTCUT) !== 0
+export const isShellLink = (row: Entry) => isAlias(row) || isShortcut(row)
 export const entryIconPath = (row: Entry) => (row[5] && row[5].length > 0 ? row[5] : row[0])
-export const isImage = (p: string) => /\.(png|jpe?g|webp|gif|bmp|avif|ico|svg|tiff?)$/i.test(p)
+export const isImage = (p: string) => /\.(png|jpe?g|webp|gif|bmp|avif|ico|svg|tiff?|heic|heif)$/i.test(p)
 const windowsPath = (path: string) => /^[A-Za-z]:|^\\\\/.test(path)
 const separator = (path: string) => (windowsPath(path) ? '\\' : '/')
 function normalized(path: string) {
