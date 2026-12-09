@@ -155,6 +155,15 @@ select:focus-visible {
 .titlebar.mac {
   padding-left: 86px;
 }
+.agentos-titlebar-drag {
+  display: none;
+}
+:root[data-agentos-overlay] .agentos-titlebar-drag {
+  display: block;
+  flex: 1;
+  align-self: stretch;
+  -webkit-app-region: drag;
+}
 .tabstrip {
   display: flex;
   align-items: center;

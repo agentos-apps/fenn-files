@@ -131,6 +131,7 @@ export function TabStrip({
             <ChevronDown />
           </button>
         )}
+        <div className="agentos-titlebar-drag" data-agentos-window-drag aria-hidden="true" />
       </div>
     </header>
   )
