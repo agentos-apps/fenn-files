@@ -51,8 +51,9 @@ fn volume_paths() -> Vec<PathBuf> {
 fn volume_is_ejectable(path: &Path) -> bool {
     #[cfg(windows)]
     {
-        use windows_sys::Win32::Storage::FileSystem::{
-            GetDriveTypeW, DRIVE_CDROM, DRIVE_RAMDISK, DRIVE_REMOVABLE,
+        use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
+        use windows_sys::Win32::System::WindowsProgramming::{
+            DRIVE_CDROM, DRIVE_RAMDISK, DRIVE_REMOVABLE,
         };
         let Some(text) = path.to_str() else {
             return false;
@@ -259,7 +260,7 @@ pub fn system(app: &AppHandle, op: &str, path: &Path, application: Option<&str>)
             {
                 Command::new(application.unwrap_or(terminal_app()))
                     .arg("-d")
-                    .arg(path)
+                    .arg(text)
                     .spawn()?;
             }
             #[cfg(target_os = "linux")]
