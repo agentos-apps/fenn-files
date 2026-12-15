@@ -3,6 +3,7 @@ import {
   Braces,
   File,
   FileArchive,
+  Folder,
   FileCode2,
   FileImage,
   FileMusic,
@@ -23,19 +24,8 @@ export const isText = (p: string) =>
 export function EntryIcon({ path, directory = false }: { path: string; directory?: boolean }) {
   const isApplication = /\.app$/i.test(path)
   if (directory && !isApplication) {
-    return (
-      <svg aria-hidden="true" className="file-icon folder" viewBox="0 0 24 24">
-        <path
-          fill="var(--folder-back)"
-          d="M4 4h4.1a1.5 1.5 0 0 1 1.1.5l1.4 1.5H20a1.5 1.5 0 0 1 1.5 1.5v9H2.5v-11A1.5 1.5 0 0 1 4 4Z"
-        />
-        <path fill="var(--folder-edge)" d="M4.4 8.35h15.2a1 1 0 0 1 1 1v2H3.4v-2a1 1 0 0 1 1-1Z" />
-        <path
-          fill="var(--folder-front)"
-          d="M2.7 9.55h18.6a1.4 1.4 0 0 1 1.38 1.68l-1.54 8.33a1.5 1.5 0 0 1-1.48 1.24H4.34a1.5 1.5 0 0 1-1.48-1.24l-1.54-8.33A1.4 1.4 0 0 1 2.7 9.55Z"
-        />
-      </svg>
-    )
+    // Legacy filled folder: import { FolderIconLegacy } from './FolderIconLegacy' and return <FolderIconLegacy />
+    return <Folder aria-hidden="true" className="file-icon folder" strokeWidth={1.65} />
   }
   let Icon = File,
     color = 'generic'

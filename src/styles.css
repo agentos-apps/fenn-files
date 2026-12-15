@@ -992,9 +992,13 @@ select:focus-visible {
   color: var(--muted);
 }
 .file-icon.folder {
+  color: var(--accent-text);
+}
+.file-icon.folder-legacy {
   --folder-back: light-dark(#2465a3, #4281c2);
   --folder-edge: light-dark(#e0effc, #d5e9fc);
   --folder-front: light-dark(#438ac7, #73ace0);
+  color: unset;
 }
 .file-icon.code,
 .file-icon.image,
