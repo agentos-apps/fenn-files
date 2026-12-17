@@ -3,7 +3,7 @@
   "schemaVersion": 2,
   "agentos": { "open": { "titleBar": "overlay" } },
   "productName": "Fenn Files",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "identifier": "com.litevar.fennFiles",
   "build": {
     "beforeDevCommand": "pnpm dev",
