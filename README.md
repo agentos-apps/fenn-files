@@ -54,4 +54,4 @@ The benchmark creates temporary directories of 1,000 and 10,000 empty files. It 
 
 - `src/` contains the React interface, directory updates and Agent session handling. `src/lib/file-tools.json` defines the file tools offered to the Agent.
 - `backend/src/tools/` contains filesystem operations, indexing, preview readers, PTY sessions and application storage. `src-vitul/` exposes the shared implementation through native IPC.
-- The original Flutter project lives in [vender/fenn-file-flutter](vender/fenn-file-flutter/). Its local `chatkit_dart` dependency expects a sibling checkout next to this repository.
+- The original Flutter project is archived in Git under `vender/fenn-file-flutter/`. Its local `chatkit_dart` dependency expects a sibling checkout next to this repository. [Flutter source archive](https://gitlab.litevar.com:90/litevar/jan/fenn-files/-/tree/e8d6952e04c5445d6ef1865030eb7bc47ad6d345/vender/fenn-file-flutter)

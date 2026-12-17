@@ -51,4 +51,4 @@ cargo bench -p fenn-core --bench directory --locked
 
 - `src/` 是 React 界面、目录监听和 Agent 会话。`src/lib/file-tools.json` 定义了 Agent 可调用的文件工具。
 - `backend/src/tools/` 实现文件、索引、预览、终端和应用数据存储。`src-vitul/` 通过本机 IPC 暴露这些操作，桌面操作和 Agent 回调共用同一个 Rust 实现。
-- 原 Flutter 工程在 [vender/fenn-file-flutter](vender/fenn-file-flutter/)。其中的本地 `chatkit_dart` 依赖指向与本仓库同级的检出目录。
+- 原 Flutter 工程归档在 Git 历史的 `vender/fenn-file-flutter/` 目录中。其中的本地 `chatkit_dart` 依赖指向与本仓库同级的检出目录。[Flutter 源码归档](https://gitlab.litevar.com:90/litevar/jan/fenn-files/-/tree/e8d6952e04c5445d6ef1865030eb7bc47ad6d345/vender/fenn-file-flutter)
