@@ -77,6 +77,35 @@ async fn measure_selection(paths: Vec<PathBuf>, generation: u64) -> Result<Optio
     })
     .await
 }
+
+#[tauri::command]
+async fn measure_folder_sizes(
+    path: PathBuf,
+    names: Vec<String>,
+    generation: u64,
+) -> Result<Vec<(String, Option<u64>)>, String> {
+    static LATEST: AtomicU64 = AtomicU64::new(0);
+    LATEST.fetch_max(generation, Ordering::Relaxed);
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    blocking(move || {
+        let cancelled = || LATEST.load(Ordering::Relaxed) != generation;
+        let mut sizes = Vec::with_capacity(names.len());
+        for name in names {
+            if cancelled() {
+                break;
+            }
+            let size = directory::named_folder_size(&path, &name, cancelled)
+                .ok()
+                .flatten();
+            sizes.push((name, size));
+        }
+        Ok(sizes)
+    })
+    .await
+}
+
 fn startup(app: &AppHandle) -> CoreResult<Value> {
     let home = app.path().home_dir()?;
     let quick = [
@@ -287,6 +316,7 @@ fn main() {
             list_folder,
             folder_delta,
             measure_selection,
+            measure_folder_sizes,
             file_request,
             watch::watch_folder,
             watch::unwatch_folder,

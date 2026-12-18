@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS preferences (
     right_width REAL NOT NULL DEFAULT 300 CHECK (right_width > 0),
     folders_collapsed INTEGER NOT NULL DEFAULT 0,
     favorites_collapsed INTEGER NOT NULL DEFAULT 0,
-    model_id TEXT NOT NULL DEFAULT ''
+    model_id TEXT NOT NULL DEFAULT '',
+    calculate_folder_sizes INTEGER NOT NULL DEFAULT 0
 );
 INSERT OR IGNORE INTO preferences(id) VALUES(1);
 CREATE TABLE IF NOT EXISTS favorites (

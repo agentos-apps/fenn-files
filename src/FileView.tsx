@@ -10,7 +10,7 @@ import {
 import { ArrowDown, ArrowUp, FolderOpen, LoaderCircle, SearchX } from 'lucide-react'
 import { EntryIcon } from './FileIcon'
 import { useT } from './i18n'
-import { entryIconPath, isDir, join, sizeText, type Entry, type View } from './workspace'
+import { entryIconPath, isDir, isRegularDirectory, join, sizeText, type Entry, type View } from './workspace'
 export const dragType = 'application/x-fenn-files'
 export function readDrag(data: DataTransfer) {
   try {
@@ -23,6 +23,7 @@ type Props = {
   path: string
   rows: Entry[]
   view: View
+  folderSizes?: ReadonlyMap<string, number | null>
   selected: Set<string>
   cut: string[]
   busy: boolean
@@ -40,7 +41,8 @@ type Props = {
 }
 export function FileView(p: Props) {
   const t = useT(),
-    grid = p.view.viewMode === 'grid'
+    grid = p.view.viewMode === 'grid',
+    calculatingSize = t('Calculating Size…', '正在计算大小…')
   const [viewport, setViewport] = useState({ w: 800, h: 600, top: 0 }),
     [dragOver, setDragOver] = useState('')
   const [widths, setWidths] = useState([44, 20, 20, 16]),
@@ -210,6 +212,8 @@ export function FileView(p: Props) {
               {p.rows.slice(start * cols, end * cols).map((r) => {
                 const path = join(p.path, r[0]),
                   dir = isDir(r)
+                const bytes = dir ? p.folderSizes?.get(r[0]) : r[2]
+                const measuring = bytes === undefined && p.folderSizes !== undefined && isRegularDirectory(r)
                 return (
                   <div
                     key={r[0]}
@@ -281,7 +285,18 @@ export function FileView(p: Props) {
                       <>
                         <span className="date-cell">{date(r[3])}</span>
                         <span className="date-cell">{date(r[4])}</span>
-                        <span className="size-cell">{dir ? '—' : sizeText(r[2])}</span>
+                        <span
+                          className="size-cell"
+                          title={measuring ? calculatingSize : undefined}
+                        >
+                          {measuring ? (
+                            <span className="size-calculating" role="img" aria-label={calculatingSize}>
+                              <span>.</span>
+                              <span>.</span>
+                              <span>.</span>
+                            </span>
+                          ) : bytes == null ? '—' : sizeText(bytes)}
+                        </span>
                       </>
                     )}
                   </div>

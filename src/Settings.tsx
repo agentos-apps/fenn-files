@@ -119,6 +119,14 @@ export function Settings({
               onChange={(e) => set({ hidden: e.target.checked })}
             />
           </label>
+          <label className="setting">
+            {t('Calculate All Sizes', '计算所有大小')}
+            <input
+              type="checkbox"
+              checked={prefs.calculateFolderSizes}
+              onChange={(e) => set({ calculateFolderSizes: e.target.checked })}
+            />
+          </label>
         </section>
         <section>
           <h2>{t('Nearby Transfer', '附近传输')}</h2>

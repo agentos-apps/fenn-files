@@ -77,30 +77,64 @@ pub fn list(path: &Path) -> io::Result<Vec<Entry>> {
     Ok(entries)
 }
 
-/// Walk only while the inspector is showing these paths. Never follow directory links.
+/// Measure a real child directory from a listing. The child may have changed since it was listed.
+pub fn named_folder_size(
+    folder: &Path,
+    name: &str,
+    cancelled: impl Fn() -> bool,
+) -> io::Result<Option<u64>> {
+    let path = child(folder, name)?;
+    if !fs::symlink_metadata(&path)?.is_dir() {
+        return Ok(None);
+    }
+    folder_size(path, &cancelled)
+}
+
+/// Explicitly selected paths can resolve aliases. The walk counts files within each selected tree.
 pub fn selection_size(paths: &[PathBuf], cancelled: impl Fn() -> bool) -> io::Result<Option<u64>> {
     let mut total = 0u64;
-    let mut folders = Vec::new();
     for path in paths {
+        if cancelled() {
+            return Ok(None);
+        }
         let access = resolve_navigation_path(path);
         if access.is_dir() {
-            folders.push(access);
+            let Some(bytes) = folder_size(access, &cancelled)? else {
+                return Ok(None);
+            };
+            total = total.saturating_add(bytes);
         } else if let Ok(info) = fs::metadata(&access) {
             total = total.saturating_add(info.len());
         }
     }
-    while let Some(path) = folders.pop() {
+    Ok(Some(total))
+}
+
+fn folder_size(path: PathBuf, cancelled: &impl Fn() -> bool) -> io::Result<Option<u64>> {
+    let mut total = 0u64;
+    let mut folders = vec![path];
+    while let Some(folder) = folders.pop() {
         if cancelled() {
             return Ok(None);
         }
-        for entry in list(&path)? {
-            if entry.0 == ".fenn" {
+        for entry in fs::read_dir(folder)? {
+            if cancelled() {
+                return Ok(None);
+            }
+            let entry = entry?;
+            if entry.file_name() == ".fenn" {
                 continue;
             }
-            if entry.1 & 1 != 0 {
-                folders.push(path.join(entry.0))
-            } else {
-                total = total.saturating_add(entry.2)
+            // DirEntry::metadata sees the link itself. Only actual directories enter the queue.
+            let metadata = match entry.metadata() {
+                Ok(metadata) => metadata,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(e),
+            };
+            if metadata.is_dir() {
+                folders.push(entry.path());
+            } else if metadata.is_file() {
+                total = total.saturating_add(metadata.len());
             }
         }
     }
@@ -250,6 +284,39 @@ mod bulk {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn named_sizes_count_nested_files_and_skip_directory_links() {
+        let tmp = tempfile::tempdir().unwrap();
+        let folder = tmp.path().join("folder");
+        fs::create_dir_all(folder.join("nested")).unwrap();
+        fs::create_dir(folder.join(".fenn")).unwrap();
+        fs::create_dir(tmp.path().join("empty")).unwrap();
+        fs::write(folder.join("one"), b"hello").unwrap();
+        fs::write(folder.join("nested/.two"), b"world!").unwrap();
+        fs::write(folder.join(".fenn/legacy"), b"metadata").unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("..", folder.join("nested/loop")).unwrap();
+            std::os::unix::fs::symlink("folder", tmp.path().join("link")).unwrap();
+            assert_eq!(named_folder_size(tmp.path(), "link", || false).unwrap(), None);
+        }
+
+        assert_eq!(
+            named_folder_size(tmp.path(), "folder", || false).unwrap(),
+            Some(11)
+        );
+        assert_eq!(
+            named_folder_size(tmp.path(), "empty", || false).unwrap(),
+            Some(0)
+        );
+        assert_eq!(
+            named_folder_size(tmp.path(), "folder", || true).unwrap(),
+            None
+        );
+        assert_eq!(selection_size(&[folder], || false).unwrap(), Some(11));
+    }
+
     #[test]
     fn directory_attributes_match_individual_files() {
         let tmp = tempfile::tempdir().unwrap();

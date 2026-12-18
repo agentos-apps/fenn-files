@@ -24,6 +24,19 @@ export async function listing(
 ): Promise<{ path: string; defaultPath: string; entries: HostEntry[] }> {
   return api.fileManagerList({ path, showHidden: true })
 }
+export async function folderSize(path: string, signal: AbortSignal) {
+  let total = 0
+  const folders = [path]
+  while (folders.length && !signal.aborted) {
+    const { entries } = await listing(folders.pop()!)
+    for (const entry of entries) {
+      if (entry.name === '.fenn') continue
+      if (entry.kind === 'directory') folders.push(entry.path)
+      else if (entry.kind === 'file') total += entry.size ?? 0
+    }
+  }
+  return signal.aborted ? null : total
+}
 export const volumes = async () =>
   (await api.fileManagerVolumes()).entries.map((e: HostEntry) => ({ path: e.path, ejectable: false }))
 function stored(key: string) {

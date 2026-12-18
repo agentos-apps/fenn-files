@@ -1,4 +1,4 @@
-use fenn_core::tools::index::Subscription;
+use fenn_core::tools::index::{watch_descendants, Callback, DescendantWatch, Subscription};
 use serde::Serialize;
 use std::{
     collections::HashMap,
@@ -8,7 +8,11 @@ use std::{
 use tauri::{ipc::Channel, Manager};
 
 #[derive(Default)]
-pub struct Watches(Mutex<HashMap<String, Subscription>>);
+pub struct Watches(Mutex<HashMap<String, Watch>>);
+enum Watch {
+    Folder { _subscription: Subscription },
+    Descendants { _subscription: DescendantWatch },
+}
 #[derive(Serialize)]
 pub struct Change {
     names: Vec<String>,
@@ -20,22 +24,28 @@ pub async fn watch_folder(
     id: String,
     path: PathBuf,
     events: Channel<Change>,
+    recursive: Option<bool>,
 ) -> Result<(), String> {
     super::blocking(move || {
-        let subscription = app.state::<super::Explorer>().index.subscribe(
-            &path,
-            Arc::new(move |names, rescan| {
-                let _ = events.send(Change {
-                    names: names.to_vec(),
-                    rescan,
-                });
-            }),
-        )?;
-        app.state::<Watches>()
-            .0
-            .lock()
-            .unwrap()
-            .insert(id, subscription);
+        let listener: Callback = Arc::new(move |names, rescan| {
+            let _ = events.send(Change {
+                names: names.to_vec(),
+                rescan,
+            });
+        });
+        let watch = if recursive.unwrap_or_default() {
+            Watch::Descendants {
+                _subscription: watch_descendants(&path, listener)?,
+            }
+        } else {
+            Watch::Folder {
+                _subscription: app
+                    .state::<super::Explorer>()
+                    .index
+                    .subscribe(&path, listener)?,
+            }
+        };
+        app.state::<Watches>().0.lock().unwrap().insert(id, watch);
         Ok(())
     })
     .await

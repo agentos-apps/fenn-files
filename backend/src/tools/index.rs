@@ -20,7 +20,7 @@ use std::{
     },
     time::SystemTime,
 };
-pub use watch::Subscription;
+pub use watch::{watch_descendants, Callback, DescendantWatch, Subscription};
 
 #[derive(Clone)]
 pub struct FolderIndex {

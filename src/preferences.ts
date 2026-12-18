@@ -2,6 +2,7 @@ export interface Preferences {
   theme: 'system' | 'light' | 'dark'
   language: 'system' | 'zh' | 'en'
   hidden: boolean
+  calculateFolderSizes: boolean
   favorites: string[]
   home: string
   leftWidth: number
@@ -14,6 +15,7 @@ export const defaultPreferences: Preferences = {
   theme: 'system',
   language: 'system',
   hidden: false,
+  calculateFolderSizes: false,
   favorites: [],
   home: '',
   leftWidth: 230,

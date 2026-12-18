@@ -1,6 +1,6 @@
 use super::{rows, Event, FolderIndex};
 use crate::Result;
-use notify::{event::ModifyKind, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{event::ModifyKind, Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -12,6 +12,37 @@ use std::{
 };
 
 pub type Callback = Arc<dyn Fn(&[String], bool) + Send + Sync>;
+pub struct DescendantWatch {
+    _watcher: RecommendedWatcher,
+}
+
+/// Report the immediate children whose subtree may have changed without touching the index.
+pub fn watch_descendants(folder: &Path, listener: Callback) -> Result<DescendantWatch> {
+    let folder = std::fs::canonicalize(folder)?;
+    let root = folder.clone();
+    let mut watcher = RecommendedWatcher::new(
+        move |event: notify::Result<notify::Event>| match event {
+            Ok(event) if !matches!(event.kind, EventKind::Access(_)) => {
+                let rescan = event.need_rescan() || event.paths.is_empty();
+                let names: Vec<_> = event
+                    .paths
+                    .iter()
+                    .filter_map(|path| path.strip_prefix(&root).ok()?.components().next())
+                    .filter_map(|part| part.as_os_str().to_str().map(str::to_owned))
+                    .collect();
+                if rescan || !names.is_empty() {
+                    listener(&names, rescan);
+                }
+            }
+            Err(_) => listener(&[], true),
+            _ => {}
+        },
+        Config::default().with_follow_symlinks(false),
+    )?;
+    watcher.watch(&folder, RecursiveMode::Recursive)?;
+    Ok(DescendantWatch { _watcher: watcher })
+}
+
 type Listeners = Arc<Mutex<HashMap<u64, Callback>>>;
 pub(super) type Observers = HashMap<PathBuf, Observer>;
 const IDLE_LIMIT: usize = 12;

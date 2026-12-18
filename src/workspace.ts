@@ -15,6 +15,7 @@ export type Entry = [
 export const KIND_ALIAS = 4
 export const KIND_SHORTCUT = 8
 export const isDir = (row: Entry) => (row[1] & 1) !== 0
+export const isRegularDirectory = (row: Entry) => row[1] === 1
 export const isAlias = (row: Entry) => (row[1] & KIND_ALIAS) !== 0
 export const isShortcut = (row: Entry) => (row[1] & KIND_SHORTCUT) !== 0
 export const isShellLink = (row: Entry) => isAlias(row) || isShortcut(row)
@@ -95,6 +96,7 @@ export interface View {
 }
 export const defaultView: View = { viewMode: 'list', listSortColumn: 'name', listSortAscending: true }
 export type Change = { names: string[]; rescan: boolean }
+type FolderSize = [name: string, bytes: number | null]
 export interface Mutation {
   action: 'mkdir' | 'create' | 'rename' | 'move' | 'copy' | 'delete' | 'trash' | 'undo'
   paths?: string[]
@@ -130,6 +132,7 @@ export const request = <T>(operation: string, args: Record<string, unknown> = {}
   hosted ? hostedFiles().then(f => f.operation(operation, args) as Promise<T>) : invoke<T>('file_request', { operation, args })
 const decoder = new TextDecoder()
 let measurement = Date.now() * 1000
+let folderMeasurement = Date.now() * 1000
 let shareScan = Date.now() * 1000
 export const host = {
   openNearbyDevicePicker: (paths: string[]) => request<void>('openNearbyDevicePicker', { paths }),
@@ -153,17 +156,17 @@ export const host = {
     return JSON.parse(decoder.decode(data instanceof ArrayBuffer ? data : new Uint8Array(data)))
   },
   delta: (path: string, names: string[]) => hosted ? hostedFiles().then(f => f.delta(path, names)) : invoke<[string, Entry | null][]>('folder_delta', { path, names }),
-  watch: async (path: string, onChange: (e: Change) => void) => {
+  watch: async (path: string, onChange: (e: Change) => void, recursive = false) => {
     if (hosted) {
       const refresh = () => { if (!document.hidden) onChange({ rescan: true, names: [] }) }
-      const timer = setInterval(refresh, 5000)
+      const timer = recursive ? undefined : setInterval(refresh, 5000)
       window.addEventListener('focus', refresh)
       return async () => { clearInterval(timer); window.removeEventListener('focus', refresh) }
     }
     const id = crypto.randomUUID(),
       events = new Channel<Change>()
     events.onmessage = onChange
-    await invoke('watch_folder', { id, path, events })
+    await invoke('watch_folder', { id, path, events, recursive })
     return () => invoke<void>('unwatch_folder', { id })
   },
   resolve: (cwd: string, path: string) =>
@@ -191,6 +194,43 @@ export const host = {
     ),
   measure: (paths: string[]) =>
     hosted ? hostedFiles().then(async f => (await Promise.all(paths.map(p => f.operation('stat', { path: p }) as Promise<Entry>))).reduce((acc, e) => acc + e[2], 0)) : invoke<number | null>('measure_selection', { paths, generation: ++measurement }),
+  async measureFolders(
+    path: string,
+    names: string[],
+    signal: AbortSignal,
+    onSizes: (sizes: FolderSize[]) => void,
+  ) {
+    if (hosted) {
+      const { folderSize } = await hostedFiles()
+      for (const name of names) {
+        if (signal.aborted) return
+        const size = await folderSize(join(path, name), signal).catch(() => null)
+        onSizes([[name, size]])
+      }
+      return
+    }
+    if (signal.aborted) return
+    const generation = ++folderMeasurement
+    const cancel = () => {
+      void invoke('measure_folder_sizes', {
+        path, names: [], generation: ++folderMeasurement,
+      }).catch(() => {})
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+    try {
+      const batchSize = 8
+      for (let i = 0; i < names.length && !signal.aborted; i += batchSize) {
+        const sizes = await invoke<FolderSize[]>('measure_folder_sizes', {
+          path,
+          names: names.slice(i, i + batchSize),
+          generation,
+        })
+        onSizes(sizes)
+      }
+    } finally {
+      signal.removeEventListener('abort', cancel)
+    }
+  },
   folderInfo: (path: string) =>
     request<{ folders: number; files: number; sample: string[]; unavailable?: boolean }>(
       'folderInfo',

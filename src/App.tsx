@@ -15,6 +15,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Calculator,
   Check,
   ChevronRight,
   Clipboard,
@@ -71,6 +72,7 @@ import { Tool } from './components/Tool'
 import { defaultPreferences, type Preferences } from './preferences'
 import { initialTabs, makeTab, tabPath, tabsReducer, type Tab } from './tabs'
 import { byName, useFolder } from './useFolder'
+import { useFolderSizes } from './useFolderSizes'
 import {
   basename,
   defaultView,
@@ -80,6 +82,7 @@ import {
   host,
   isDir,
   isImage,
+  isRegularDirectory,
   join,
   parent,
   request,
@@ -179,7 +182,7 @@ export default function App() {
     const saved = host
       .preferences()
       .then((prefs) => {
-        if (active) setPrefs({ ...prefs, ...edited.current })
+        if (active) setPrefs({ ...defaultPreferences, ...prefs, ...edited.current })
         return prefs.home
       })
       .catch((e) => {
@@ -378,26 +381,36 @@ function Explorer({
     setViews((map) => ({ ...map, [cwd]: { ...map[cwd], ...patch } }))
     viewWrites.current = viewWrites.current.then(() => host.saveView(cwd, patch)).catch(fail)
   }
-  const visible = useMemo(() => {
+  const matching = useMemo(() => {
     const query = tab.filter.trim().toLocaleLowerCase(),
       src = tab.resultNames ? folder.rows.filter((r) => tab.resultNames!.has(r[0])) : folder.rows
-    let rows =
-      !query && prefs.hidden
-        ? src
-        : src.filter(
-            (r) =>
-              (prefs.hidden || tab.resultNames || (!r[0].startsWith('.') && !r[0].startsWith('~$'))) &&
-              (!query || r[0].toLocaleLowerCase().includes(query)),
-          )
+    return !query && prefs.hidden
+      ? src
+      : src.filter(
+          (r) =>
+            (prefs.hidden || tab.resultNames || (!r[0].startsWith('.') && !r[0].startsWith('~$'))) &&
+            (!query || r[0].toLocaleLowerCase().includes(query)),
+        )
+  }, [folder.rows, tab.filter, tab.resultNames, prefs.hidden])
+  const calculateSizes = prefs.calculateFolderSizes && view.viewMode === 'list'
+  const folderSizes = useFolderSizes(
+    calculateSizes && matching.some(isRegularDirectory) ? cwd : '',
+    matching,
+    rev,
+  )
+  const sortSizes = view.listSortColumn === 'size' ? folderSizes : undefined
+  const visible = useMemo(() => {
+    let rows = matching
     if (view.viewMode === 'grid') return [...rows.filter(isDir), ...rows.filter((r) => !isDir(r))]
-    if (view.listSortColumn !== 'name') {
-      const i = view.listSortColumn === 'size' ? 2 : view.listSortColumn === 'createdTime' ? 3 : 4
-      rows = [...rows].sort(
-        (a, b) => (i === 2 && isDir(a) ? -1 : a[i]) - (i === 2 && isDir(b) ? -1 : b[i]) || byName(a, b),
-      )
+    if (view.listSortColumn === 'size') {
+      const size = (row: Entry) => (isDir(row) ? (sortSizes?.get(row[0]) ?? -1) : row[2])
+      rows = [...rows].sort((a, b) => size(a) - size(b) || byName(a, b))
+    } else if (view.listSortColumn !== 'name') {
+      const i = view.listSortColumn === 'createdTime' ? 3 : 4
+      rows = [...rows].sort((a, b) => a[i] - b[i] || byName(a, b))
     }
     return view.listSortAscending ? rows : [...rows].reverse()
-  }, [folder.rows, view, tab.filter, tab.resultNames, prefs.hidden])
+  }, [matching, view, sortSizes])
   const selected = useMemo(
     () => (selection.size ? visible.filter((r) => selection.has(r[0])) : []),
     [visible, selection],
@@ -807,7 +820,13 @@ function Explorer({
         prefs.hidden ? <Check /> : <EyeOff />,
         { line: true },
       ),
-      item(t('Terminal', '终端'), toggleTerminal, <TerminalSquare />),
+      item(
+        t('Calculate All Sizes', '计算所有大小'),
+        () => set({ calculateFolderSizes: !prefs.calculateFolderSizes }),
+        <Calculator />,
+        { checked: prefs.calculateFolderSizes, checkType: 'checkbox' },
+      ),
+      item(t('Terminal', '终端'), toggleTerminal, <TerminalSquare />, { line: true }),
       item(t('Settings', '设置'), settings, <Settings2 />),
     ])
   }
@@ -1194,6 +1213,7 @@ function Explorer({
               path={cwd}
               rows={visible}
               view={view}
+              folderSizes={calculateSizes ? folderSizes : undefined}
               selected={selection}
               cut={clip.cut ? clip.paths : []}
               busy={folder.busy}

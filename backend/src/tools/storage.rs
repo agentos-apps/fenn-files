@@ -32,6 +32,7 @@ pub struct PreferencesPatch {
     favorites_collapsed: Option<bool>,
     model_id: Option<String>,
     nearby_visible: Option<bool>,
+    calculate_folder_sizes: Option<bool>,
     favorites: Option<Vec<String>>,
 }
 
@@ -71,6 +72,11 @@ impl Database {
                     "ALTER TABLE preferences ADD COLUMN nearby_visible INTEGER NOT NULL DEFAULT 0",
                 )?;
             }
+            if !tx.column_exists(None, "preferences", "calculate_folder_sizes")? {
+                tx.execute_batch(
+                    "ALTER TABLE preferences ADD COLUMN calculate_folder_sizes INTEGER NOT NULL DEFAULT 0",
+                )?;
+            }
             tx.commit()?;
             *slot = Some(conn);
         }
@@ -93,7 +99,8 @@ impl Database {
             let tx = db.transaction()?;
             let mut values = tx.query_row(
                 "SELECT theme, language, show_hidden, home, left_width, right_width,
-                        folders_collapsed, favorites_collapsed, model_id, nearby_visible FROM preferences WHERE id = 1",
+                        folders_collapsed, favorites_collapsed, model_id, nearby_visible, calculate_folder_sizes
+                 FROM preferences WHERE id = 1",
                 [],
                 |r| Ok(json!({
                     "theme": r.get::<_, String>(0)?,
@@ -106,6 +113,7 @@ impl Database {
                     "favoritesCollapsed": r.get::<_, bool>(7)?,
                     "modelId": r.get::<_, String>(8)?,
                     "nearbyVisible": r.get::<_, bool>(9)?,
+                    "calculateFolderSizes": r.get::<_, bool>(10)?,
                 })),
             )?;
             let favorites = tx.prepare("SELECT path FROM favorites ORDER BY position")?
@@ -125,9 +133,11 @@ impl Database {
                     show_hidden = coalesce(?3,show_hidden), home = coalesce(?4,home),
                     left_width = coalesce(?5,left_width), right_width = coalesce(?6,right_width),
                     folders_collapsed = coalesce(?7,folders_collapsed), favorites_collapsed = coalesce(?8,favorites_collapsed),
-                    model_id = coalesce(?9,model_id), nearby_visible = coalesce(?10,nearby_visible) WHERE id = 1",
+                    model_id = coalesce(?9,model_id), nearby_visible = coalesce(?10,nearby_visible),
+                    calculate_folder_sizes = coalesce(?11,calculate_folder_sizes) WHERE id = 1",
                 params![patch.theme, patch.language, patch.hidden, patch.home, patch.left_width,
-                        patch.right_width, patch.folders_collapsed, patch.favorites_collapsed, patch.model_id, patch.nearby_visible],
+                        patch.right_width, patch.folders_collapsed, patch.favorites_collapsed, patch.model_id,
+                        patch.nearby_visible, patch.calculate_folder_sizes],
             )?;
             if let Some(favorites) = patch.favorites {
                 tx.execute("DELETE FROM favorites", [])?;
@@ -204,5 +214,37 @@ impl Database {
             tx.commit()?;
             Ok(())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn existing_preferences_default_to_no_folder_sizes_and_keep_the_saved_choice() {
+        let path = tempfile::tempdir().unwrap();
+        let app_data = path.path().to_owned();
+        {
+            let old = Connection::open(app_data.join("app.db")).unwrap();
+            old.execute_batch(include_str!("schema.sql")).unwrap();
+            old.execute_batch(
+                "ALTER TABLE preferences DROP COLUMN calculate_folder_sizes;
+                 UPDATE preferences SET show_hidden = 1 WHERE id = 1;",
+            )
+            .unwrap();
+        }
+
+        let db = Database::new(app_data.clone());
+        let prefs = db.preferences().unwrap();
+        assert_eq!(prefs["calculateFolderSizes"], false);
+        assert_eq!(prefs["hidden"], true);
+        db.save_preferences(serde_json::from_value(json!({"calculateFolderSizes": true})).unwrap())
+            .unwrap();
+        drop(db);
+
+        let prefs = Database::new(app_data).preferences().unwrap();
+        assert_eq!(prefs["calculateFolderSizes"], true);
+        assert_eq!(prefs["hidden"], true);
     }
 }

@@ -8,6 +8,7 @@ export interface MenuItem {
   shortcut?: string
   disabled?: boolean
   checked?: boolean
+  checkType?: 'checkbox'
   danger?: boolean
   line?: boolean
 }
@@ -106,7 +107,7 @@ export function Popup({ menu, close }: { menu: Menu; close: () => void }) {
         <div key={i}>
           {item.line && <hr />}
           <button
-            role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+            role={item.checked === undefined ? 'menuitem' : item.checkType ? 'menuitemcheckbox' : 'menuitemradio'}
             aria-checked={item.checked}
             tabIndex={anchored ? -1 : undefined}
             disabled={item.disabled}
