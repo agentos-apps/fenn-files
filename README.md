@@ -21,6 +21,8 @@ On Windows, install the [Vitul desktop build prerequisites](https://v2.tauri.app
 
 Use Cmd+L to edit the location, Cmd+F to filter a folder, and Space to preview a selection. Windows uses Ctrl for the location and filter shortcuts. The context menu includes file creation, rename, clipboard operations, Trash, undo and system applications.
 
+In list or grid view, type `a` to select the first file or folder in display order whose name starts with `a`. Type `b` within one second to jump to the first name starting with `ab`. Matching ignores case. Pause for a second to start a new prefix.
+
 In the file browser, Backspace goes up one folder, Enter opens the selected item, and F2 renames it. On macOS, Cmd+Down also opens the selected item.
 
 Delete moves the selection to Trash and Shift+Delete permanently deletes it. Both ask for confirmation. On a compact Mac keyboard, use Fn+Backspace for forward Delete.
@@ -43,7 +45,7 @@ To use another Gateway, set `VITE_AGENTOS_GATEWAY_URL` in `.env.local` and allow
 
 ```sh
 pnpm check
-node --test tests/nearby-devices.test.mjs tests/model-order.test.mjs
+node --test tests/*.test.mjs
 cargo test --workspace --locked
 cargo bench -p fenn-core --bench directory --locked
 ```

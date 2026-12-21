@@ -262,7 +262,6 @@ export default function Picker() {
                 error={error}
                 filter={filter}
                 scroll={scroll}
-                focusName=""
                 locale={context.locale}
                 onSelect={([n], e) => {
                   if (mode === 'save') rename(n)

@@ -20,6 +20,7 @@ pnpm vitul dev
 ## 文件浏览与数据
 
 - 双击打开文件或目录。`⌘L` 编辑路径，`⌘F` 筛选当前目录，空格预览所选文件。右键菜单提供新建、复制、剪切、粘贴、重命名、废纸篓和系统打开方式。Windows 使用 Ctrl 组合键。
+- 在列表或网格中直接输入 `a`，会按当前显示顺序选中名称以 `a` 开头的第一个文件或文件夹。1 秒内再输入 `b`，就会定位到以 `ab` 开头的第一项。匹配不区分大小写，停顿 1 秒后重新开始。
 - 浏览文件时，Backspace 返回上一级目录，Enter（回车）打开所选文件或进入所选目录，F2 重命名。在 macOS 上也可用 ⌘↓ 打开所选项。
 - Delete（向前删除键）将所选项移到废纸篓，Shift+Delete 永久删除。两种操作都会先弹出确认框。Mac 紧凑键盘可用 Fn+Backspace 代替向前删除键。
 - macOS 用 `getattrlistbulk` 批量读取名称、大小、创建和修改时间。列表和网格只渲染可见行，文件系统事件按名称合并，手动刷新会重读整份目录。文件索引在后台写入 SQLite。
@@ -40,7 +41,7 @@ pnpm vitul dev
 
 ```sh
 pnpm check
-node --test tests/nearby-devices.test.mjs tests/model-order.test.mjs
+node --test tests/*.test.mjs
 cargo test --workspace --locked
 cargo bench -p fenn-core --bench directory --locked
 ```

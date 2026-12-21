@@ -64,6 +64,7 @@ import { applyAppearance, getHostContext, subscribeHostContext } from './host-co
 import { Language, useT } from './i18n'
 import { Details } from './Details'
 import { FileView } from './FileView'
+import { FileTypeAhead } from './lib/fileTypeAhead'
 import { Settings } from './Settings'
 import { TerminalPanel, type TerminalHandle } from './TerminalPanel'
 import { Resizer, Sidebar, TabStrip } from './components/Chrome'
@@ -266,7 +267,8 @@ function Explorer({
     viewWrites = useRef(Promise.resolve())
   const [selection, select] = useState<Set<string>>(new Set()),
     anchor = useRef(''),
-    [focusName, setFocusName] = useState('')
+    typeAhead = useRef(new FileTypeAhead()),
+    [focusRequest, setFocusRequest] = useState<{ name: string }>()
   const [clip, setClip] = useState({ paths: [] as string[], cut: false }),
     [canUndo, setCanUndo] = useState(false)
   const [left, setLeft] = useState(true),
@@ -347,7 +349,8 @@ function Explorer({
     setEditingPath(false)
     select(new Set())
     anchor.current = ''
-    setFocusName('')
+    typeAhead.current.reset()
+    setFocusRequest(undefined)
     setMenu(null)
   }, [cwd, tab.id])
   useEffect(() => {
@@ -488,9 +491,9 @@ function Explorer({
       else go(p)
     } else void host.openFile(p).catch(fail)
   }
-  function pickRow(row: Entry, e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) {
+  function pickRow(row: Entry, e?: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) {
     const name = row[0]
-    if (e.shiftKey && anchor.current) {
+    if (e?.shiftKey && anchor.current) {
       const a = visible.findIndex((r) => r[0] === anchor.current),
         b = visible.findIndex((r) => r[0] === name)
       if (a >= 0) {
@@ -500,7 +503,7 @@ function Explorer({
       }
     }
     anchor.current = name
-    if (e.metaKey || e.ctrlKey)
+    if (e?.metaKey || e?.ctrlKey)
       select((old) => {
         const next = new Set(old)
         if (next.has(name)) next.delete(name)
@@ -527,7 +530,7 @@ function Explorer({
           if (names.length) {
             select(new Set(names))
             anchor.current = names[0]
-            setFocusName(names[0])
+            setFocusRequest({ name: names[0] })
           }
         }
         if (op.action === 'delete' || op.action === 'trash')
@@ -844,7 +847,7 @@ function Explorer({
         el.closest('.terminal-screen')
       )
         return
-      const typing = !!el.closest('input,textarea,select,[contenteditable=true]')
+      const typing = el.isContentEditable || !!el.closest('input,textarea,select')
       if (mod && k === 'l' && !tab.settings) {
         e.preventDefault()
         setEditingPath(true)
@@ -867,6 +870,14 @@ function Explorer({
         return
       }
       if (typing || el.closest('.agent-panel, .office-preview, .code-preview') || tab.settings) return
+      const match = typeAhead.current.match(e, visible)
+      if (match) {
+        e.preventDefault()
+        pickRow(match)
+        setFocusRequest({ name: match[0] })
+        scroll.current?.focus({ preventScroll: true })
+        return
+      }
       const paths = selected.map((v) => join(cwd, v[0])),
         row = selected[0]
       if (mod && k === 'a') {
@@ -961,14 +972,21 @@ function Explorer({
         const cols =
           view.viewMode === 'grid' ? Math.max(1, Math.floor((scroll.current?.clientWidth ?? 750) / 124)) : 1
         const delta = k === 'arrowup' ? -cols : k === 'arrowdown' ? cols : k === 'arrowleft' ? -1 : 1,
-          from = visible.findIndex((v) => v[0] === (focusName || row?.[0]))
+          from = visible.findIndex((v) => v[0] === (focusRequest?.name || row?.[0]))
         const next = visible[Math.max(0, Math.min(visible.length - 1, from < 0 ? 0 : from + delta))]
         pickRow(next, e)
-        setFocusName(next[0])
+        setFocusRequest({ name: next[0] })
       }
     }
+    const reset = () => typeAhead.current.reset()
     window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
+    window.addEventListener('pointerdown', reset, true)
+    window.addEventListener('blur', reset)
+    return () => {
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('pointerdown', reset, true)
+      window.removeEventListener('blur', reset)
+    }
   })
   const locale = document.documentElement.lang
   function refreshed(paths: string[], canUndo: boolean) {
@@ -1221,7 +1239,7 @@ function Explorer({
               filter={tab.filter}
               locale={locale}
               scroll={scroll}
-              focusName={focusName}
+              focusRequest={focusRequest}
               onSelect={pickRow}
               setSelection={select}
               onOpen={openRow}

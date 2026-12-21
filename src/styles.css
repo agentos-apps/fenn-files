@@ -927,10 +927,8 @@ select:focus-visible {
 .file-grid {
   position: absolute;
   inset: 0 0 auto;
-  will-change: transform;
-}
-.file-list {
   padding: 0 12px;
+  will-change: transform;
 }
 .file-item {
   align-items: center;
@@ -1039,7 +1037,6 @@ select:focus-visible {
 }
 .file-grid {
   display: grid;
-  padding: 8px 12px;
 }
 .tile {
   justify-content: flex-start;

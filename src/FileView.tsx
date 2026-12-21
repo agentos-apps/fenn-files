@@ -36,7 +36,8 @@ type Props = {
   onSort: (col: View['listSortColumn']) => void
   onDrop: (paths: string[], directory: string, copy: boolean) => void
   scroll: RefObject<HTMLDivElement | null>
-  focusName: string
+  // Each request can reveal the same item again after the user scrolls away.
+  focusRequest?: { name: string }
   locale: string
 }
 export function FileView(p: Props) {
@@ -49,10 +50,12 @@ export function FileView(p: Props) {
     [rect, setRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
   const box = useRef<{ x: number; y: number; previous: Set<string> } | null>(null)
   const cols = grid ? Math.max(1, Math.floor(viewport.w / 124)) : 1,
-    rowHeight = grid ? 108 : 35
+    rowHeight = grid ? 108 : 35,
+    inset = grid ? 8 : 0
   const count = Math.ceil(p.rows.length / cols),
-    start = Math.max(0, Math.min(count - 1, Math.floor(viewport.top / rowHeight) - 5)),
-    end = Math.min(count, Math.ceil((viewport.top + viewport.h) / rowHeight) + 5)
+    top = viewport.top - inset,
+    start = Math.max(0, Math.min(count - 1, Math.floor(top / rowHeight) - 5)),
+    end = Math.min(count, Math.ceil((top + viewport.h) / rowHeight) + 5)
   const dateFormat = useRef<{ key: string; format: Intl.DateTimeFormat } | null>(null)
   if (dateFormat.current?.key !== p.locale)
     dateFormat.current = {
@@ -77,14 +80,15 @@ export function FileView(p: Props) {
     if (p.scroll.current) p.scroll.current.scrollTop = 0
   }, [p.path, grid])
   useEffect(() => {
-    if (!p.focusName) return
+    const request = p.focusRequest
+    if (!request) return
     const el = p.scroll.current,
-      index = p.rows.findIndex((r) => r[0] === p.focusName)
+      index = p.rows.findIndex((r) => r[0] === request.name)
     if (index < 0 || !el) return
-    const y = Math.floor(index / cols) * rowHeight
+    const y = inset + Math.floor(index / cols) * rowHeight
     if (y < el.scrollTop) el.scrollTop = y
     else if (y + rowHeight > el.scrollTop + el.clientHeight) el.scrollTop = y + rowHeight - el.clientHeight
-  }, [p.focusName, cols, rowHeight])
+  }, [p.focusRequest, cols, rowHeight, inset])
   function resize(e: PointerEvent, index: number) {
     e.preventDefault()
     e.stopPropagation()
@@ -123,8 +127,10 @@ export function FileView(p: Props) {
     if (w + h < 4) return
     setRect({ x: left, y: top, w, h })
     const names = new Set(a.previous),
-      cellW = viewport.w / cols
-    for (let row = Math.floor(top / rowHeight); row <= Math.floor((top + h) / rowHeight); row++) {
+      cellW = viewport.w / cols,
+      first = Math.max(0, Math.floor((top - inset) / rowHeight)),
+      last = Math.floor((top + h - inset) / rowHeight)
+    for (let row = first; row <= last; row++) {
       for (
         let c = Math.max(0, Math.floor(left / cellW));
         c <= Math.min(cols - 1, Math.floor((left + w) / cellW));
@@ -201,11 +207,11 @@ export function FileView(p: Props) {
         }}
       >
         {p.rows.length > 0 ? (
-          <div className="virtual-space" style={{ height: count * rowHeight }}>
+          <div className="virtual-space" style={{ height: count * rowHeight + inset * 2 }}>
             <div
               className={grid ? 'file-grid' : 'file-list'}
               style={{
-                transform: `translateY(${start * rowHeight}px)`,
+                transform: `translateY(${inset + start * rowHeight}px)`,
                 gridTemplateColumns: grid ? `repeat(${cols},minmax(0,1fr))` : undefined,
               }}
             >
